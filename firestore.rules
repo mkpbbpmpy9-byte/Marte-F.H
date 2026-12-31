@@ -1,0 +1,142 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    // Verified administrator check: case-insensitive verified owner email OR trusted admin record
+    function isAdmin() {
+      return isSignedIn() && (
+        (
+          request.auth.token.email.lower() == 'martehaaheim@hotmail.com' &&
+          request.auth.token.email_verified == true
+        ) ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    // Strict schema validation for permanent Firebase Storage media library records.
+    // Explicitly disallows data: and blob: URLs by requiring https:// origins.
+    function isValidMediaAsset(data) {
+      return data.keys().hasAll([
+        'id',
+        'filename',
+        'originalFilename',
+        'folder',
+        'mimeType',
+        'bytes',
+        'width',
+        'height',
+        'aspectRatio',
+        'storageProvider',
+        'originalUrl',
+        'storagePath',
+        'variants',
+        'alt',
+        'caption',
+        'uploadedByUid',
+        'createdAt',
+        'updatedAt'
+      ]) &&
+      data.keys().hasOnly([
+        'id',
+        'filename',
+        'originalFilename',
+        'folder',
+        'mimeType',
+        'bytes',
+        'width',
+        'height',
+        'aspectRatio',
+        'storageProvider',
+        'originalUrl',
+        'storagePath',
+        'variants',
+        'alt',
+        'caption',
+        'uploadedByUid',
+        'createdAt',
+        'updatedAt'
+      ]) &&
+      isValidId(data.id) &&
+      data.filename is string && data.filename.size() >= 1 && data.filename.size() <= 160 &&
+      data.originalFilename is string && data.originalFilename.size() >= 1 && data.originalFilename.size() <= 200 &&
+      data.folder is string && data.folder.size() >= 1 && data.folder.size() <= 80 && data.folder.matches('^[a-zA-Z0-9_\\-]+$') &&
+      data.mimeType in ['image/jpeg', 'image/png', 'image/webp', 'image/avif', 'image/gif'] &&
+      data.bytes is number && data.bytes > 0 && data.bytes <= 52428800 &&
+      data.width is number && data.width > 0 && data.width <= 20000 &&
+      data.height is number && data.height > 0 && data.height <= 20000 &&
+      data.aspectRatio is number && data.aspectRatio > 0.01 && data.aspectRatio <= 100 &&
+      data.storageProvider == 'firebase-storage' &&
+      data.originalUrl is string && data.originalUrl.size() >= 10 && data.originalUrl.size() <= 2048 && data.originalUrl.matches('^https://.*') &&
+      data.storagePath is string && data.storagePath.size() >= 1 && data.storagePath.size() <= 512 &&
+      data.variants is list && data.variants.size() <= 20 && (data.variants.size() == 0 || data.variants[0] is map) &&
+      data.alt is string && data.alt.size() <= 500 &&
+      data.caption is string && data.caption.size() <= 1000 &&
+      data.uploadedByUid is string && data.uploadedByUid.size() >= 1 && data.uploadedByUid.size() <= 128 &&
+      data.createdAt is string && data.createdAt.size() >= 10 && data.createdAt.size() <= 40 &&
+      data.updatedAt is string && data.updatedAt.size() >= 10 && data.updatedAt.size() <= 40;
+    }
+
+    // Published portfolio content: readable by everyone, writable only by verified admin
+    match /portfolio/{docId} {
+      allow get: if isValidId(docId);
+      allow list: if false;
+      allow create, update: if isAdmin() && isValidId(docId);
+      allow delete: if isAdmin() && isValidId(docId);
+    }
+
+    // Permanent media library: readable by everyone (no PII stored) so public pages can load responsive variants;
+    // creating, renaming, moving, updating metadata, and deleting require verified admin privileges.
+    match /mediaLibrary/{mediaId} {
+      allow get: if isValidId(mediaId);
+      allow list: if true;
+      allow create: if isAdmin() &&
+        isValidId(mediaId) &&
+        isValidMediaAsset(incoming()) &&
+        incoming().id == mediaId &&
+        incoming().uploadedByUid == request.auth.uid;
+      allow update: if isAdmin() &&
+        isValidId(mediaId) &&
+        isValidMediaAsset(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().uploadedByUid == existing().uploadedByUid &&
+        incoming().originalUrl == existing().originalUrl &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['filename', 'folder', 'alt', 'caption', 'updatedAt']);
+      allow delete: if isAdmin() && isValidId(mediaId);
+    }
+
+    // Admin directory: self-read or admin-read only; client writes blocked to prevent privilege escalation
+    match /admins/{uid} {
+      allow get: if isSignedIn() && (request.auth.uid == uid || isAdmin());
+      allow list: if false;
+      allow write: if false;
+    }
+
+    // Connection validation document
+    match /test/{docId} {
+      allow get: if isValidId(docId);
+      allow list: if false;
+      allow write: if false;
+    }
+  }
+}

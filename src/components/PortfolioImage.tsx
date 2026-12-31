@@ -1,29 +1,37 @@
-import React, { useState } from 'react';
+import React, { useState, useMemo } from 'react';
+import type { MediaVariant } from '../types/media';
+import { buildResponsiveSources } from '../utils/mediaUrl';
 
 interface PortfolioImageProps extends React.ImgHTMLAttributes<HTMLImageElement> {
   src: string;
   alt: string;
   fallbackSrc?: string;
+  variants?: MediaVariant[];
+  naturalWidth?: number;
+  sizes?: string;
+  /** True for hero/above-the-fold images: eager load + high fetchPriority. False/omitted: lazy load. */
+  priority?: boolean;
   zoom?: number;
   positionX?: number;
   positionY?: number;
 }
 
-const DEFAULT_FALLBACK_COLLECTION = [
-  'https://images.unsplash.com/photo-1581291518857-4e27b48ff24e?auto=format&fit=crop&w=1200&q=80',
-  'https://images.unsplash.com/photo-1507473885765-e6ed057f782c?auto=format&fit=crop&w=1200&q=80',
-  'https://images.unsplash.com/photo-1544716278-ca5e3f4abd8c?auto=format&fit=crop&w=1200&q=80',
-];
-
 export const PortfolioImage: React.FC<PortfolioImageProps> = ({
   src,
   alt,
   fallbackSrc,
+  variants,
+  naturalWidth,
+  sizes = '(max-width: 768px) 100vw, (max-width: 1440px) 50vw, 1200px',
+  priority = false,
   zoom = 1,
   positionX = 50,
   positionY = 50,
   className = '',
   style,
+  loading,
+  decoding,
+  fetchPriority,
   ...rest
 }) => {
   const [imgSrc, setImgSrc] = useState<string>(src);
@@ -35,7 +43,22 @@ export const PortfolioImage: React.FC<PortfolioImageProps> = ({
     setHasFailed(false);
   }, [src]);
 
+  const sources = useMemo(
+    () => buildResponsiveSources(imgSrc, variants, naturalWidth),
+    [imgSrc, variants, naturalWidth]
+  );
+
   const handleError = () => {
+    if (/[æøåÆØÅ]/.test(imgSrc)) {
+      const asciiFallback = imgSrc
+        .replace(/æ/gi, 'ae')
+        .replace(/å/gi, 'ae')
+        .replace(/ø/gi, 'o');
+      if (asciiFallback !== imgSrc) {
+        setImgSrc(asciiFallback);
+        return;
+      }
+    }
     if (fallbackSrc && imgSrc !== fallbackSrc) {
       setImgSrc(fallbackSrc);
     } else {
@@ -50,9 +73,7 @@ export const PortfolioImage: React.FC<PortfolioImageProps> = ({
         style={style}
         role="img"
         aria-label={alt}
-      >
-        <span className="truncate">{alt || 'Image'}</span>
-      </div>
+      />
     );
   }
 
@@ -67,10 +88,19 @@ export const PortfolioImage: React.FC<PortfolioImageProps> = ({
     transformOrigin: `${effectivePosX}% ${effectivePosY}%`,
   };
 
-  return (
+  const resolvedLoading = loading ?? (priority ? 'eager' : 'lazy');
+  const resolvedDecoding = decoding ?? (priority ? 'sync' : 'async');
+  const resolvedFetchPriority = fetchPriority ?? (priority ? 'high' : undefined);
+
+  const imgElement = (
     <img
       src={imgSrc}
+      srcSet={sources.fallbackSrcSet}
+      sizes={sources.fallbackSrcSet || sources.webpSrcSet || sources.avifSrcSet ? sizes : undefined}
       alt={alt}
+      loading={resolvedLoading}
+      decoding={resolvedDecoding}
+      fetchPriority={resolvedFetchPriority}
       referrerPolicy="no-referrer"
       onError={handleError}
       className={className}
@@ -78,4 +108,20 @@ export const PortfolioImage: React.FC<PortfolioImageProps> = ({
       {...rest}
     />
   );
+
+  if (sources.avifSrcSet || sources.webpSrcSet) {
+    return (
+      <picture className="contents">
+        {sources.avifSrcSet && (
+          <source type="image/avif" srcSet={sources.avifSrcSet} sizes={sizes} />
+        )}
+        {sources.webpSrcSet && (
+          <source type="image/webp" srcSet={sources.webpSrcSet} sizes={sizes} />
+        )}
+        {imgElement}
+      </picture>
+    );
+  }
+
+  return imgElement;
 };

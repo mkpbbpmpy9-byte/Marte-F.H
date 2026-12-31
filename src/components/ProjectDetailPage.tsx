@@ -1,5 +1,6 @@
 import React from 'react';
 import { useEditor } from '../context/EditorContext';
+import { useMediaLibrary } from '../context/MediaLibraryContext';
 import {
   ProjectData,
   ProjectChapter,
@@ -9,8 +10,6 @@ import {
 import { EditableText } from './EditableText';
 import { DropzoneBox } from './DropzoneBox';
 import {
-  ArrowLeft,
-  ArrowRight,
   Camera,
   Plus,
   Trash2,
@@ -21,6 +20,7 @@ import {
   Columns,
   Type,
   Layout,
+  FolderOpen,
 } from 'lucide-react';
 
 interface ProjectDetailPageProps {
@@ -41,6 +41,7 @@ export const ProjectDetailPage: React.FC<ProjectDetailPageProps> = ({
     updateProject,
     openImageEditor,
   } = useEditor();
+  const { openMediaLibrary } = useMediaLibrary();
 
   const { projects } = portfolioState;
   const projectIndex = projects.findIndex((p) => p.id === projectId);
@@ -48,7 +49,7 @@ export const ProjectDetailPage: React.FC<ProjectDetailPageProps> = ({
 
   if (!project) {
     return (
-      <div className="max-w-[1440px] mx-auto px-4 py-20 text-center">
+      <div className="w-full px-2 py-20 text-center">
         <h2 className="text-xl mb-4">Project not found</h2>
         <button
           type="button"
@@ -61,18 +62,13 @@ export const ProjectDetailPage: React.FC<ProjectDetailPageProps> = ({
     );
   }
 
-  const prevProject =
-    projectIndex > 0 ? projects[projectIndex - 1] : projects[projects.length - 1];
-  const nextProject =
-    projectIndex < projects.length - 1 ? projects[projectIndex + 1] : projects[0];
-
   const handleUpdate = (updater: (prev: ProjectData) => ProjectData) => {
     updateProject(project.id, updater);
   };
 
   return (
     <article className="w-full bg-white text-black animate-fadeIn">
-      <div className="w-full max-w-[1440px] mx-auto px-2 sm:px-2 md:px-2">
+      <div className="w-full px-2">
         {/* 1. PROJECT TITLE
             Positioned on the left side below navigation with generous whitespace,
             matching exact reference screenshot (Unlocking / Personalised Nutrition)
@@ -381,16 +377,39 @@ export const ProjectDetailPage: React.FC<ProjectDetailPageProps> = ({
             label={`${project.hoverTitle} Hero Image`}
             aspectClass="aspect-[1005/480]"
             backgroundColor={project.heroImage.backgroundColor || '#FDCB18'}
+            mediaId={project.heroImage.mediaId}
+            variants={project.heroImage.variants}
+            displaySettings={project.heroImage}
+            priority={true}
+            sizes="100vw"
             zoom={project.heroImage.zoom}
             positionX={project.heroImage.positionX}
             positionY={project.heroImage.positionY}
-            objectFit="cover"
-            onImageDrop={(dataUrl) => {
+            objectFit={project.heroImage.objectFit || 'cover'}
+            onClickEdit={() => {
+              openImageEditor({
+                id: `hero-${project.id}`,
+                projectId: project.id,
+                label: `${project.hoverTitle} Hero Image`,
+                ...project.heroImage,
+                objectFit: project.heroImage.objectFit || 'cover',
+                onSave: (updated) => {
+                  handleUpdate((prev) => ({
+                    ...prev,
+                    heroImage: {
+                      ...prev.heroImage,
+                      ...updated,
+                    },
+                  }));
+                },
+              });
+            }}
+            onImageDrop={(url) => {
               handleUpdate((prev) => ({
                 ...prev,
                 heroImage: {
                   ...prev.heroImage,
-                  src: dataUrl,
+                  src: url,
                 },
               }));
             }}
@@ -403,28 +422,22 @@ export const ProjectDetailPage: React.FC<ProjectDetailPageProps> = ({
                     e.stopPropagation();
                     openImageEditor({
                       id: `hero-${project.id}`,
+                      projectId: project.id,
                       label: `${project.hoverTitle} Hero Image`,
-                      src: project.heroImage.src,
-                      alt: project.heroImage.alt,
-                      zoom: project.heroImage.zoom,
-                      positionX: project.heroImage.positionX,
-                      positionY: project.heroImage.positionY,
+                      ...project.heroImage,
+                      objectFit: project.heroImage.objectFit || 'cover',
                       onSave: (updated) => {
                         handleUpdate((prev) => ({
                           ...prev,
                           heroImage: {
                             ...prev.heroImage,
-                            src: updated.src,
-                            alt: updated.alt,
-                            zoom: updated.zoom,
-                            positionX: updated.positionX,
-                            positionY: updated.positionY,
+                            ...updated,
                           },
                         }));
                       },
                     });
                   }}
-                  className="flex items-center gap-1 text-xs text-black"
+                  className="flex items-center gap-1 text-xs text-black cursor-pointer"
                 >
                   <Camera className="w-3.5 h-3.5" />
                   <span>Adjust</span>
@@ -546,18 +559,47 @@ export const ProjectDetailPage: React.FC<ProjectDetailPageProps> = ({
                 label="Background Detail"
                 aspectClass="aspect-[4/3]"
                 backgroundColor="#F8F8F8"
+                mediaId={project.backgroundSection.mediaId}
+                variants={project.backgroundSection.variants}
+                displaySettings={project.backgroundSection}
+                sizes="(max-width: 768px) 100vw, 50vw"
                 zoom={project.backgroundSection.zoom}
                 positionX={project.backgroundSection.positionX}
                 positionY={project.backgroundSection.positionY}
                 objectFit={
-                  project.backgroundSection.sideImageContain ? 'contain' : 'cover'
+                  project.backgroundSection.objectFit ||
+                  (project.backgroundSection.sideImageContain ? 'contain' : 'cover')
                 }
-                onImageDrop={(dataUrl) => {
+                onClickEdit={() => {
+                  openImageEditor({
+                    id: `bg-${project.id}`,
+                    projectId: project.id,
+                    label: 'Background Detail Image',
+                    ...project.backgroundSection,
+                    src: project.backgroundSection.sideImage,
+                    alt: project.backgroundSection.sideImageAlt,
+                    objectFit:
+                      project.backgroundSection.objectFit ||
+                      (project.backgroundSection.sideImageContain ? 'contain' : 'cover'),
+                    onSave: (updated) => {
+                      handleUpdate((prev) => ({
+                        ...prev,
+                        backgroundSection: {
+                          ...prev.backgroundSection,
+                          ...updated,
+                          sideImage: updated.src,
+                          sideImageAlt: updated.alt,
+                        },
+                      }));
+                    },
+                  });
+                }}
+                onImageDrop={(url) => {
                   handleUpdate((prev) => ({
                     ...prev,
                     backgroundSection: {
                       ...prev.backgroundSection,
-                      sideImage: dataUrl,
+                      sideImage: url,
                     },
                   }));
                 }}
@@ -565,52 +607,113 @@ export const ProjectDetailPage: React.FC<ProjectDetailPageProps> = ({
             </div>
           </section>
 
-          {/* Stats Row (If present) */}
-          {project.statsRow && (
-            <section className="border-t border-b border-black/10 py-10">
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-8 sm:gap-12">
-                {project.statsRow.map((stat, sIdx) => (
-                  <div key={sIdx} className="space-y-2">
-                    <div
-                      className={`font-normal tracking-tight text-black ${
-                        stat.isQuestion
-                          ? 'text-lg sm:text-xl font-normal'
-                          : 'text-3xl sm:text-4xl'
-                      }`}
-                      style={{ fontFamily: 'var(--font-primary)' }}
-                    >
-                      <EditableText
-                        value={stat.value}
-                        onChange={(val) => {
-                          handleUpdate((prev) => {
-                            if (!prev.statsRow) return prev;
-                            const stats = [...prev.statsRow] as [any, any, any];
-                            stats[sIdx] = { ...stats[sIdx], value: val };
-                            return { ...prev, statsRow: stats };
-                          });
-                        }}
-                        label={`Stat ${sIdx + 1} Value`}
-                      />
-                    </div>
-                    <p className="text-xs sm:text-[13px] text-black/60 leading-relaxed">
-                      <EditableText
-                        value={stat.caption}
-                        multiline
-                        onChange={(val) => {
-                          handleUpdate((prev) => {
-                            if (!prev.statsRow) return prev;
-                            const stats = [...prev.statsRow] as [any, any, any];
-                            stats[sIdx] = { ...stats[sIdx], caption: val };
-                            return { ...prev, statsRow: stats };
-                          });
-                        }}
-                        label={`Stat ${sIdx + 1} Caption`}
-                      />
-                    </p>
-                  </div>
-                ))}
-              </div>
+          {/* Stats Row (If present) — replaced on BeoMouse (platepal) with two side-by-side image frames */}
+          {project.id === 'platepal' ? (
+            <section className="grid grid-cols-1 md:grid-cols-2 gap-2">
+              {(['section-2-frame-1', 'section-2-frame-2'] as const).map((frameKey, idx) => {
+                const frame = project.gridFrames?.[frameKey];
+                return (
+                  <DropzoneBox
+                    key={frameKey}
+                    imageSrc={frame?.src || ''}
+                    alt={frame?.alt || `Image ${idx + 1}`}
+                    label={`Image ${idx + 1}`}
+                    aspectClass="aspect-[4/3]"
+                    backgroundColor={frame?.backgroundColor || '#F7F7F7'}
+                    mediaId={frame?.mediaId}
+                    variants={frame?.variants}
+                    displaySettings={frame}
+                    sizes="(max-width: 768px) 100vw, 50vw"
+                    zoom={frame?.zoom}
+                    positionX={frame?.positionX}
+                    positionY={frame?.positionY}
+                    objectFit={frame?.objectFit || 'cover'}
+                    onClickEdit={() => {
+                      openImageEditor({
+                        ...(frame || {}),
+                        id: `${project.id}-${frameKey}`,
+                        projectId: project.id,
+                        label: `Image ${idx + 1}`,
+                        src: frame?.src || '',
+                        alt: frame?.alt || '',
+                        objectFit: frame?.objectFit || 'cover',
+                        onSave: (updated) => {
+                          handleUpdate((prev) => ({
+                            ...prev,
+                            gridFrames: {
+                              ...(prev.gridFrames || {}),
+                              [frameKey]: {
+                                ...(prev.gridFrames?.[frameKey] || { src: '' }),
+                                ...updated,
+                              },
+                            },
+                          }));
+                        },
+                      });
+                    }}
+                    onImageDrop={(url) => {
+                      handleUpdate((prev) => ({
+                        ...prev,
+                        gridFrames: {
+                          ...(prev.gridFrames || {}),
+                          [frameKey]: {
+                            ...(prev.gridFrames?.[frameKey] || { alt: '' }),
+                            src: url,
+                          },
+                        },
+                      }));
+                    }}
+                  />
+                );
+              })}
             </section>
+          ) : (
+            project.statsRow && (
+              <section className="border-t border-b border-black/10 py-10">
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-8 sm:gap-12">
+                  {project.statsRow.map((stat, sIdx) => (
+                    <div key={sIdx} className="space-y-2">
+                      <div
+                        className={`font-normal tracking-tight text-black ${
+                          stat.isQuestion
+                            ? 'text-lg sm:text-xl font-normal'
+                            : 'text-3xl sm:text-4xl'
+                        }`}
+                        style={{ fontFamily: 'var(--font-primary)' }}
+                      >
+                        <EditableText
+                          value={stat.value}
+                          onChange={(val) => {
+                            handleUpdate((prev) => {
+                              if (!prev.statsRow) return prev;
+                              const stats = [...prev.statsRow] as [any, any, any];
+                              stats[sIdx] = { ...stats[sIdx], value: val };
+                              return { ...prev, statsRow: stats };
+                            });
+                          }}
+                          label={`Stat ${sIdx + 1} Value`}
+                        />
+                      </div>
+                      <p className="text-xs sm:text-[13px] text-black/60 leading-relaxed">
+                        <EditableText
+                          value={stat.caption}
+                          multiline
+                          onChange={(val) => {
+                            handleUpdate((prev) => {
+                              if (!prev.statsRow) return prev;
+                              const stats = [...prev.statsRow] as [any, any, any];
+                              stats[sIdx] = { ...stats[sIdx], caption: val };
+                              return { ...prev, statsRow: stats };
+                            });
+                          }}
+                          label={`Stat ${sIdx + 1} Caption`}
+                        />
+                      </p>
+                    </div>
+                  ))}
+                </div>
+              </section>
+            )
           )}
 
           {/* Numbered Chapters */}
@@ -679,26 +782,207 @@ export const ProjectDetailPage: React.FC<ProjectDetailPageProps> = ({
                 )}
               </div>
 
-              {/* Gallery Items Grid */}
-              <div
-                className={`grid gap-4 sm:gap-6 ${
-                  chapter.items.length === 3 || chapter.layout === 'three-col'
-                    ? 'grid-cols-1 md:grid-cols-3'
-                    : 'grid-cols-1 md:grid-cols-2'
-                }`}
-              >
-                {chapter.items.map((item, itIdx) => (
-                  <div key={item.id} className="flex flex-col space-y-3">
+              {/* Chapter Editorial Description */}
+              {chapter.description && (
+                <p
+                  className="text-[15px] sm:text-[16px] text-black/80 font-normal leading-[1.65] max-w-3xl pt-1"
+                  style={{ fontFamily: 'var(--font-primary)' }}
+                >
+                  <EditableText
+                    value={chapter.description}
+                    multiline
+                    onChange={(val) => {
+                      handleUpdate((prev) => {
+                        const chs = prev.chapters.map((c) =>
+                          c.id === chapter.id ? { ...c, description: val } : c
+                        );
+                        return { ...prev, chapters: chs };
+                      });
+                    }}
+                    label={`Chapter ${chIdx + 1} Description`}
+                  />
+                </p>
+              )}
+
+              {/* Wide Panoramic Banner (e.g. Ett stort langt bilde av mockups) */}
+              {chapter.wideBanner && (
+                <div className="w-full my-4">
+                  <DropzoneBox
+                    imageSrc={chapter.wideBanner.src}
+                    alt={chapter.wideBanner.alt || 'Mockups overview'}
+                    label="Stort langt bilde av mockups"
+                    aspectClass="aspect-[1005/440]"
+                    backgroundColor={chapter.wideBanner.backgroundColor || '#F5F5F5'}
+                    mediaId={chapter.wideBanner.mediaId}
+                    variants={chapter.wideBanner.variants}
+                    displaySettings={chapter.wideBanner}
+                    sizes="100vw"
+                    zoom={chapter.wideBanner.zoom}
+                    positionX={chapter.wideBanner.positionX}
+                    positionY={chapter.wideBanner.positionY}
+                    objectFit={chapter.wideBanner.objectFit || 'cover'}
+                    onClickEdit={() => {
+                      openImageEditor({
+                        id: `wide-banner-${chapter.id}`,
+                        projectId: project.id,
+                        label: chapter.wideBanner?.alt || 'Stort bilde av mockups',
+                        ...(chapter.wideBanner || {}),
+                        src: chapter.wideBanner?.src || '',
+                        alt: chapter.wideBanner?.alt || '',
+                        objectFit: chapter.wideBanner?.objectFit || 'cover',
+                        onSave: (updated) => {
+                          handleUpdate((prev) => {
+                            const chs = prev.chapters.map((c) =>
+                              c.id === chapter.id
+                                ? {
+                                    ...c,
+                                    wideBanner: {
+                                      ...(c.wideBanner || {
+                                        id: 'wide-banner',
+                                        src: '',
+                                        alt: '',
+                                        orientation: 'landscape' as const,
+                                      }),
+                                      ...updated,
+                                    },
+                                  }
+                                : c
+                            );
+                            return { ...prev, chapters: chs };
+                          });
+                        },
+                      });
+                    }}
+                    onImageDrop={(dataUrl) => {
+                      handleUpdate((prev) => {
+                        const chs = prev.chapters.map((c) =>
+                          c.id === chapter.id
+                            ? {
+                                ...c,
+                                wideBanner: {
+                                  ...(c.wideBanner || {
+                                    id: 'wide-banner',
+                                    src: '',
+                                    alt: '',
+                                    orientation: 'landscape' as const,
+                                  }),
+                                  src: dataUrl,
+                                },
+                              }
+                            : c
+                        );
+                        return { ...prev, chapters: chs };
+                      });
+                    }}
+                  />
+                  {chapter.wideBanner.caption && (
+                    <p className="text-xs sm:text-[13px] text-black/60 leading-relaxed pt-2">
+                      <EditableText
+                        value={chapter.wideBanner.caption}
+                        multiline
+                        onChange={(val) => {
+                          handleUpdate((prev) => {
+                            const chs = prev.chapters.map((c) =>
+                              c.id === chapter.id
+                                ? {
+                                    ...c,
+                                    wideBanner: {
+                                      ...(c.wideBanner || {
+                                        id: 'wide-banner',
+                                        src: '',
+                                        alt: '',
+                                        orientation: 'landscape' as const,
+                                      }),
+                                      caption: val,
+                                    },
+                                  }
+                                : c
+                            );
+                            return { ...prev, chapters: chs };
+                          });
+                        }}
+                        label="Mockups bildetekst"
+                      />
+                    </p>
+                  )}
+                </div>
+              )}
+
+              {/* Secondary Description after Wide Banner */}
+              {chapter.secondaryDescription && (
+                <p
+                  className="text-[15px] sm:text-[16px] text-black/80 font-normal leading-[1.65] max-w-3xl pt-2 pb-1"
+                  style={{ fontFamily: 'var(--font-primary)' }}
+                >
+                  <EditableText
+                    value={chapter.secondaryDescription}
+                    multiline
+                    onChange={(val) => {
+                      handleUpdate((prev) => {
+                        const chs = prev.chapters.map((c) =>
+                          c.id === chapter.id ? { ...c, secondaryDescription: val } : c
+                        );
+                        return { ...prev, chapters: chs };
+                      });
+                    }}
+                    label={`Chapter ${chIdx + 1} Secondary Description`}
+                  />
+                </p>
+              )}
+
+              {/* Gallery Items Grid with support for process-grid (inspired by martenmalmnas.com/atga) */}
+              {(() => {
+                const renderItem = (
+                  item: ProjectGalleryItem,
+                  itIdx: number,
+                  defaultAspect: string = 'aspect-[3/4]'
+                ) => (
+                  <div key={item.id} className="flex flex-col space-y-2">
                     <DropzoneBox
                       imageSrc={item.src}
-                      alt={item.alt}
-                      label={`Photo ${itIdx + 1}`}
-                      aspectClass="aspect-[4/3]"
+                      alt={item.alt || item.label || `Photo ${itIdx + 1}`}
+                      label={item.label || `Photo ${itIdx + 1}`}
+                      aspectClass={
+                        item.aspect ||
+                        (item.orientation === 'portrait'
+                          ? 'aspect-[3/4]'
+                          : item.orientation === 'square'
+                          ? 'aspect-square'
+                          : defaultAspect)
+                      }
                       backgroundColor={item.backgroundColor || '#F7F7F7'}
+                      mediaId={item.mediaId}
+                      variants={item.variants}
+                      displaySettings={item}
+                      sizes="(max-width: 768px) 100vw, 50vw"
                       zoom={item.zoom}
                       positionX={item.positionX}
                       positionY={item.positionY}
                       objectFit={item.objectFit || 'cover'}
+                      onClickEdit={() => {
+                        openImageEditor({
+                          ...item,
+                          id: `chap-${chapter.id}-${item.id}`,
+                          projectId: project.id,
+                          label: item.alt || item.label || `Photo ${itIdx + 1}`,
+                          alt: item.alt || '',
+                          objectFit: item.objectFit || 'cover',
+                          onSave: (updated) => {
+                            handleUpdate((prev) => {
+                              const chs = prev.chapters.map((c) => {
+                                if (c.id !== chapter.id) return c;
+                                return {
+                                  ...c,
+                                  items: c.items.map((it) =>
+                                    it.id === item.id ? { ...it, ...updated } : it
+                                  ),
+                                };
+                              });
+                              return { ...prev, chapters: chs };
+                            });
+                          },
+                        });
+                      }}
                       onImageDrop={(dataUrl) => {
                         handleUpdate((prev) => {
                           const chs = prev.chapters.map((c) => {
@@ -739,7 +1023,7 @@ export const ProjectDetailPage: React.FC<ProjectDetailPageProps> = ({
                     )}
 
                     {item.caption && (
-                      <p className="text-xs sm:text-[13px] text-black/60 leading-relaxed">
+                      <p className="text-xs sm:text-[13px] text-black/70 leading-relaxed font-normal">
                         <EditableText
                           value={item.caption}
                           multiline
@@ -762,8 +1046,95 @@ export const ProjectDetailPage: React.FC<ProjectDetailPageProps> = ({
                       </p>
                     )}
                   </div>
-                ))}
-              </div>
+                );
+
+                if (chapter.layout === 'process-grid') {
+                  return (
+                    <div className="space-y-2">
+                      {/* Row 1: Featured first process photo (with prominent caption) + side pair */}
+                      {chapter.items.length > 0 && (
+                        <div className="grid grid-cols-1 md:grid-cols-12 gap-2 items-start">
+                          <div className="md:col-span-7 lg:col-span-8">
+                            {renderItem(chapter.items[0], 0, 'aspect-[4/3]')}
+                          </div>
+                          <div className="md:col-span-5 lg:col-span-4 grid grid-cols-1 sm:grid-cols-2 md:grid-cols-1 gap-2">
+                            {chapter.items.slice(1, 3).map((it, idx) =>
+                              renderItem(it, idx + 1, 'aspect-[3/4]')
+                            )}
+                          </div>
+                        </div>
+                      )}
+
+                      {/* Row 2: 2 side-by-side columns (e.g. AEstool_process4 & 5) */}
+                      {chapter.items.length > 3 && (
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
+                          {chapter.items.slice(3, 5).map((it, idx) =>
+                            renderItem(it, idx + 3, 'aspect-[3/4]')
+                          )}
+                        </div>
+                      )}
+
+                      {/* Row 3: 3 columns (e.g. AEstool_process6, 7, 8) */}
+                      {chapter.items.length > 5 && (
+                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                          {chapter.items.slice(5, 8).map((it, idx) =>
+                            renderItem(it, idx + 5, 'aspect-[3/4]')
+                          )}
+                        </div>
+                      )}
+
+                      {/* Row 4: 4 columns strip (e.g. AEstool_process9, 10, 11, 12) */}
+                      {chapter.items.length > 8 && (
+                        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                          {chapter.items.slice(8, 12).map((it, idx) =>
+                            renderItem(it, idx + 8, 'aspect-[3/4]')
+                          )}
+                        </div>
+                      )}
+
+                      {/* Row 5: 2 side-by-side columns (e.g. AEstool_process13, 14) */}
+                      {chapter.items.length > 12 && (
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
+                          {chapter.items.slice(12, 14).map((it, idx) =>
+                            renderItem(it, idx + 12, 'aspect-[3/4]')
+                          )}
+                        </div>
+                      )}
+
+                      {/* Row 6: 4 columns strip (e.g. AEstool_process15, 16, 17, 18) */}
+                      {chapter.items.length > 14 && (
+                        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                          {chapter.items.slice(14, 18).map((it, idx) =>
+                            renderItem(it, idx + 14, 'aspect-[3/4]')
+                          )}
+                        </div>
+                      )}
+
+                      {/* Any extra items beyond 18 */}
+                      {chapter.items.length > 18 && (
+                        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                          {chapter.items.slice(18).map((it, idx) =>
+                            renderItem(it, idx + 18, 'aspect-[3/4]')
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  );
+                }
+
+                // Standard two-col or three-col
+                return (
+                  <div
+                    className={`grid gap-2 ${
+                      chapter.items.length === 3 || chapter.layout === 'three-col'
+                        ? 'grid-cols-1 md:grid-cols-3'
+                        : 'grid-cols-1 md:grid-cols-2'
+                    }`}
+                  >
+                    {chapter.items.map((item, itIdx) => renderItem(item, itIdx))}
+                  </div>
+                );
+              })()}
 
               {chapter.bottomNoteLeft && (
                 <div className="pt-2">
@@ -819,8 +1190,31 @@ export const ProjectDetailPage: React.FC<ProjectDetailPageProps> = ({
                       label="Full-Width Photo"
                       aspectClass="aspect-[16/9]"
                       backgroundColor="#F7F7F7"
-                      objectFit="cover"
-                      onImageDrop={(dataUrl) => {
+                      mediaId={block.image1?.mediaId}
+                      variants={block.image1?.variants}
+                      displaySettings={block.image1}
+                      sizes="100vw"
+                      objectFit={block.image1?.objectFit || 'cover'}
+                      onClickEdit={() => {
+                        openImageEditor({
+                          id: `blk-${block.id}-img1`,
+                          projectId: project.id,
+                          label: 'Full-Width Photo',
+                          ...(block.image1 || {}),
+                          src: block.image1?.src || '',
+                          alt: block.image1?.alt || '',
+                          objectFit: block.image1?.objectFit || 'cover',
+                          onSave: (updated) => {
+                            handleUpdate((prev) => ({
+                              ...prev,
+                              flexibleBlocks: (prev.flexibleBlocks || []).map((b) =>
+                                b.id === block.id ? { ...b, image1: { ...b.image1, ...updated } } : b
+                              ),
+                            }));
+                          },
+                        });
+                      }}
+                      onImageDrop={(url) => {
                         handleUpdate((prev) => ({
                           ...prev,
                           flexibleBlocks: (prev.flexibleBlocks || []).map((b) =>
@@ -829,7 +1223,7 @@ export const ProjectDetailPage: React.FC<ProjectDetailPageProps> = ({
                                   ...b,
                                   image1: {
                                     ...b.image1,
-                                    src: dataUrl,
+                                    src: url,
                                     alt: b.image1?.alt || '',
                                   },
                                 }
@@ -877,8 +1271,31 @@ export const ProjectDetailPage: React.FC<ProjectDetailPageProps> = ({
                         label="Left Photo"
                         aspectClass="aspect-[4/3]"
                         backgroundColor="#F7F7F7"
-                        objectFit="cover"
-                        onImageDrop={(dataUrl) => {
+                        mediaId={block.image1?.mediaId}
+                        variants={block.image1?.variants}
+                        displaySettings={block.image1}
+                        sizes="(max-width: 768px) 100vw, 50vw"
+                        objectFit={block.image1?.objectFit || 'cover'}
+                        onClickEdit={() => {
+                          openImageEditor({
+                            id: `blk-${block.id}-img1`,
+                            projectId: project.id,
+                            label: 'Left Photo',
+                            ...(block.image1 || {}),
+                            src: block.image1?.src || '',
+                            alt: block.image1?.alt || '',
+                            objectFit: block.image1?.objectFit || 'cover',
+                            onSave: (updated) => {
+                              handleUpdate((prev) => ({
+                                ...prev,
+                                flexibleBlocks: (prev.flexibleBlocks || []).map((b) =>
+                                  b.id === block.id ? { ...b, image1: { ...b.image1, ...updated } } : b
+                                ),
+                              }));
+                            },
+                          });
+                        }}
+                        onImageDrop={(url) => {
                           handleUpdate((prev) => ({
                             ...prev,
                             flexibleBlocks: (prev.flexibleBlocks || []).map((b) =>
@@ -887,7 +1304,7 @@ export const ProjectDetailPage: React.FC<ProjectDetailPageProps> = ({
                                     ...b,
                                     image1: {
                                       ...b.image1,
-                                      src: dataUrl,
+                                      src: url,
                                       alt: b.image1?.alt || '',
                                     },
                                   }
@@ -931,8 +1348,31 @@ export const ProjectDetailPage: React.FC<ProjectDetailPageProps> = ({
                         label="Right Photo"
                         aspectClass="aspect-[4/3]"
                         backgroundColor="#F7F7F7"
-                        objectFit="cover"
-                        onImageDrop={(dataUrl) => {
+                        mediaId={block.image2?.mediaId}
+                        variants={block.image2?.variants}
+                        displaySettings={block.image2}
+                        sizes="(max-width: 768px) 100vw, 50vw"
+                        objectFit={block.image2?.objectFit || 'cover'}
+                        onClickEdit={() => {
+                          openImageEditor({
+                            id: `blk-${block.id}-img2`,
+                            projectId: project.id,
+                            label: 'Right Photo',
+                            ...(block.image2 || {}),
+                            src: block.image2?.src || '',
+                            alt: block.image2?.alt || '',
+                            objectFit: block.image2?.objectFit || 'cover',
+                            onSave: (updated) => {
+                              handleUpdate((prev) => ({
+                                ...prev,
+                                flexibleBlocks: (prev.flexibleBlocks || []).map((b) =>
+                                  b.id === block.id ? { ...b, image2: { ...b.image2, ...updated } } : b
+                                ),
+                              }));
+                            },
+                          });
+                        }}
+                        onImageDrop={(url) => {
                           handleUpdate((prev) => ({
                             ...prev,
                             flexibleBlocks: (prev.flexibleBlocks || []).map((b) =>
@@ -941,7 +1381,7 @@ export const ProjectDetailPage: React.FC<ProjectDetailPageProps> = ({
                                     ...b,
                                     image2: {
                                       ...b.image2,
-                                      src: dataUrl,
+                                      src: url,
                                       alt: b.image2?.alt || '',
                                     },
                                   }
@@ -1084,8 +1524,31 @@ export const ProjectDetailPage: React.FC<ProjectDetailPageProps> = ({
                         label="Side Photo"
                         aspectClass="aspect-[4/3]"
                         backgroundColor="#F7F7F7"
-                        objectFit="cover"
-                        onImageDrop={(dataUrl) => {
+                        mediaId={block.image1?.mediaId}
+                        variants={block.image1?.variants}
+                        displaySettings={block.image1}
+                        sizes="(max-width: 768px) 100vw, 50vw"
+                        objectFit={block.image1?.objectFit || 'cover'}
+                        onClickEdit={() => {
+                          openImageEditor({
+                            id: `blk-${block.id}-img1`,
+                            projectId: project.id,
+                            label: 'Side Photo',
+                            ...(block.image1 || {}),
+                            src: block.image1?.src || '',
+                            alt: block.image1?.alt || '',
+                            objectFit: block.image1?.objectFit || 'cover',
+                            onSave: (updated) => {
+                              handleUpdate((prev) => ({
+                                ...prev,
+                                flexibleBlocks: (prev.flexibleBlocks || []).map((b) =>
+                                  b.id === block.id ? { ...b, image1: { ...b.image1, ...updated } } : b
+                                ),
+                              }));
+                            },
+                          });
+                        }}
+                        onImageDrop={(url) => {
                           handleUpdate((prev) => ({
                             ...prev,
                             flexibleBlocks: (prev.flexibleBlocks || []).map((b) =>
@@ -1094,7 +1557,7 @@ export const ProjectDetailPage: React.FC<ProjectDetailPageProps> = ({
                                     ...b,
                                     image1: {
                                       ...b.image1,
-                                      src: dataUrl,
+                                      src: url,
                                       alt: b.image1?.alt || '',
                                     },
                                   }
@@ -1116,6 +1579,39 @@ export const ProjectDetailPage: React.FC<ProjectDetailPageProps> = ({
                 + Add presentation section below hero:
               </span>
               <div className="flex flex-wrap items-center justify-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    openMediaLibrary({
+                      mode: 'select',
+                      folder: project.id,
+                      onSelect: (asset) => {
+                        const newBlock: ContentBlock = {
+                          id: `blk-${Date.now()}`,
+                          type: 'full-image',
+                          image1: {
+                            src: asset.originalUrl,
+                            alt: asset.alt || asset.filename,
+                            caption: asset.caption || undefined,
+                            mediaId: asset.id,
+                            variants: asset.variants,
+                            naturalWidth: asset.width,
+                            naturalHeight: asset.height,
+                          },
+                        };
+                        handleUpdate((prev) => ({
+                          ...prev,
+                          flexibleBlocks: [...(prev.flexibleBlocks || []), newBlock],
+                        }));
+                      },
+                    });
+                  }}
+                  className="flex items-center gap-1.5 px-3 py-1.5 bg-black text-white text-xs font-medium hover:bg-black/85 cursor-pointer"
+                >
+                  <FolderOpen className="w-3.5 h-3.5" />
+                  <span>Add from Media Library</span>
+                </button>
+
                 <button
                   type="button"
                   onClick={() => {
@@ -1202,29 +1698,6 @@ export const ProjectDetailPage: React.FC<ProjectDetailPageProps> = ({
               </div>
             </div>
           )}
-        </div>
-
-        {/* 5. BOTTOM PROJECT NAVIGATION */}
-        <div className="border-t border-black/10 mt-28 py-12 flex flex-col sm:flex-row items-center justify-between gap-6">
-          <button
-            type="button"
-            onClick={onBack}
-            className="text-xs sm:text-[13px] text-black/60 hover:text-black transition-colors flex items-center gap-1.5"
-            style={{ fontFamily: 'var(--font-primary)' }}
-          >
-            <ArrowLeft className="w-3.5 h-3.5" />
-            <span>back to all projects</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => onNavigateProject(nextProject.id)}
-            className="flex items-center gap-2 text-sm sm:text-base font-normal text-black hover:opacity-70 transition-opacity lowercase"
-            style={{ fontFamily: 'var(--font-primary)' }}
-          >
-            <span>Next: {nextProject.hoverTitle}</span>
-            <ArrowRight className="w-4 h-4" />
-          </button>
         </div>
       </div>
     </article>

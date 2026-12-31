@@ -44,198 +44,133 @@ export const ProjectGrid: React.FC<ProjectGridProps> = ({ onOpenProject }) => {
     project: ProjectData | undefined,
     aspectClass: string,
     customImageClass: string = 'object-contain',
-    imgStyle?: React.CSSProperties
+    imgStyle?: React.CSSProperties,
+    priority: boolean = false
   ) => {
     if (!project) return null;
 
     const isLight = project.hoverTitleColor === 'light';
 
     return (
-      <DropzoneBox
+      <div
         key={project.id}
-        imageSrc={project.cardConfig.imageSrc}
-        alt={project.cardConfig.imageAlt || project.hoverTitle}
-        label={`${project.hoverTitle} Cover`}
-        aspectClass={aspectClass}
-        backgroundColor={project.cardConfig.backgroundColor || '#F5F5F5'}
-        zoom={project.cardConfig.imageStyle?.zoom}
-        positionX={project.cardConfig.imageStyle?.positionX}
-        positionY={project.cardConfig.imageStyle?.positionY}
-        imgStyle={imgStyle}
-        objectFit={
-          project.cardConfig.imageStyle?.objectFit ||
-          (customImageClass.includes('object-cover') ? 'cover' : 'contain')
-        }
-        isLightText={isLight}
-        onImageDrop={(dataUrl) => {
-          updateProject(project.id, (prev) => ({
-            ...prev,
-            cardConfig: {
-              ...prev.cardConfig,
-              imageSrc: dataUrl,
-            },
-          }));
+        onClick={() => onOpenProject(project.id)}
+        className="group relative w-full cursor-pointer transition-transform duration-300 hover:opacity-95 select-none"
+        role="button"
+        tabIndex={0}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            onOpenProject(project.id);
+          }
         }}
-        className={
-          isEditMode && !isPreviewMode
-            ? 'ring-1 ring-black/15 hover:ring-blue-400'
-            : ''
-        }
       >
-        {/* Optional secondary overlay image if user sets one */}
-        {project.cardConfig.secondaryImageSrc && (
-          <div
-            className="absolute pointer-events-none transition-transform duration-500 ease-out group-hover:scale-[1.025]"
-            style={{
-              left: `${project.cardConfig.secondaryImageStyle?.leftPercent ?? 30}%`,
-              top: `${project.cardConfig.secondaryImageStyle?.topPercent ?? 16}%`,
-              width: `${project.cardConfig.secondaryImageStyle?.widthPercent ?? 40}%`,
-              height: `${project.cardConfig.secondaryImageStyle?.heightPercent ?? 38}%`,
-            }}
-          >
-            <img
-              src={project.cardConfig.secondaryImageSrc}
-              alt="Secondary overlay"
-              className="w-full h-full object-contain"
-            />
-          </div>
-        )}
-
-        {/* Hover Title: appears at top-left of the card on hover */}
-        <div
-          className={`absolute top-2 left-2 z-10 transition-opacity duration-200 ${
-            isEditMode && !isPreviewMode
-              ? 'opacity-100 bg-white/85 backdrop-blur-xs px-1.5 py-0.5 rounded shadow-xs'
-              : 'opacity-0 group-hover:opacity-100'
-          }`}
-          onClick={(e) => {
-            // In normal mode, clicking title opens project
-            if (!isEditMode || isPreviewMode) {
-              e.stopPropagation();
-              onOpenProject(project.id);
-            }
-          }}
-        >
-          <span
-            className={`text-[13px] sm:text-[14px] font-normal tracking-[-0.01em] ${
-              isLight && (!isEditMode || isPreviewMode)
-                ? 'text-white'
-                : 'text-black'
-            }`}
-            style={{ fontFamily: 'var(--font-primary)' }}
-          >
-            <EditableText
-              value={project.hoverTitle}
-              onChange={(val) =>
+        <DropzoneBox
+          imageSrc={project.cardConfig.imageSrc}
+          alt={project.cardConfig.imageAlt || project.hoverTitle}
+          label={`${project.hoverTitle} Cover`}
+          aspectClass={aspectClass}
+          backgroundColor={project.cardConfig.backgroundColor || '#F5F5F5'}
+          mediaId={project.cardConfig.mediaId}
+          variants={project.cardConfig.variants}
+          displaySettings={project.cardConfig.imageStyle}
+          sizes="(max-width: 768px) 100vw, 50vw"
+          priority={priority}
+          zoom={project.cardConfig.imageStyle?.zoom}
+          positionX={project.cardConfig.imageStyle?.positionX}
+          positionY={project.cardConfig.imageStyle?.positionY}
+          imgStyle={imgStyle}
+          objectFit={
+            project.cardConfig.imageStyle?.objectFit ||
+            (customImageClass.includes('object-cover') ? 'cover' : 'contain')
+          }
+          isLightText={isLight}
+          onClickEdit={() => {
+            openImageEditor({
+              id: `cover-${project.id}`,
+              projectId: project.id,
+              label: `${project.hoverTitle} Photo`,
+              src: project.cardConfig.imageSrc,
+              alt: project.cardConfig.imageAlt || project.hoverTitle,
+              mediaId: project.cardConfig.mediaId,
+              variants: project.cardConfig.variants,
+              ...project.cardConfig.imageStyle,
+              zoom: project.cardConfig.imageStyle?.zoom ?? 1,
+              positionX: project.cardConfig.imageStyle?.positionX ?? 50,
+              positionY: project.cardConfig.imageStyle?.positionY ?? 50,
+              objectFit:
+                project.cardConfig.imageStyle?.objectFit ||
+                (customImageClass.includes('object-cover') ? 'cover' : 'contain'),
+              onSave: (updated) => {
                 updateProject(project.id, (prev) => ({
                   ...prev,
-                  hoverTitle: val,
-                }))
-              }
-              label="Hover Title"
-            />
-          </span>
-        </div>
-
-        {/* When image exists and user clicks in normal mode, open case study */}
-        {project.cardConfig.imageSrc && (!isEditMode || isPreviewMode) && (
-          <div
-            onClick={(e) => {
-              e.stopPropagation();
-              onOpenProject(project.id);
-            }}
-            className="absolute inset-0 cursor-pointer z-10"
-          />
-        )}
-
-        {/* Edit Mode Quick Controls */}
-        {isEditMode && !isPreviewMode && (
-          <div className="absolute top-2 right-2 flex items-center gap-1 z-20 bg-white/95 backdrop-blur-md px-1.5 py-1 border border-black/10 shadow-sm">
-            <button
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                openImageEditor({
-                  id: `cover-${project.id}`,
-                  label: `${project.hoverTitle} Cover`,
-                  src: project.cardConfig.imageSrc,
-                  alt: project.cardConfig.imageAlt,
-                  zoom: project.cardConfig.imageStyle?.zoom,
-                  positionX: project.cardConfig.imageStyle?.positionX,
-                  positionY: project.cardConfig.imageStyle?.positionY,
-                  objectFit:
-                    project.cardConfig.imageStyle?.objectFit ||
-                    (customImageClass.includes('object-cover') ? 'cover' : 'contain'),
-                  onSave: (updated) => {
-                    updateProject(project.id, (prev) => ({
-                      ...prev,
-                      cardConfig: {
-                        ...prev.cardConfig,
-                        imageSrc: updated.src,
-                        imageAlt: updated.alt,
-                        imageStyle: {
-                          ...prev.cardConfig.imageStyle,
-                          zoom: updated.zoom,
-                          positionX: updated.positionX,
-                          positionY: updated.positionY,
-                          objectFit: updated.objectFit,
-                        },
-                      },
-                    }));
+                  cardConfig: {
+                    ...prev.cardConfig,
+                    imageSrc: updated.src,
+                    imageAlt: updated.alt,
+                    mediaId: updated.mediaId,
+                    variants: updated.variants,
+                    imageStyle: {
+                      ...prev.cardConfig.imageStyle,
+                      zoom: updated.zoom,
+                      positionX: updated.positionX,
+                      positionY: updated.positionY,
+                      objectFit: updated.objectFit,
+                      aspectMode: updated.aspectMode,
+                      customAspect: updated.customAspect,
+                      naturalWidth: updated.naturalWidth,
+                      naturalHeight: updated.naturalHeight,
+                      widthPercent: updated.widthPercent,
+                      maxHeightPx: updated.maxHeightPx,
+                      align: updated.align,
+                      marginTop: updated.marginTop,
+                      marginBottom: updated.marginBottom,
+                      paddingPx: updated.paddingPx,
+                      caption: updated.caption,
+                    },
                   },
-                });
+                }));
+              },
+            });
+          }}
+        >
+          {/* Optional secondary overlay image if user sets one */}
+          {project.cardConfig.secondaryImageSrc && (
+            <div
+              className="absolute pointer-events-none transition-transform duration-500 ease-out group-hover:scale-[1.025]"
+              style={{
+                left: `${project.cardConfig.secondaryImageStyle?.leftPercent ?? 30}%`,
+                top: `${project.cardConfig.secondaryImageStyle?.topPercent ?? 16}%`,
+                width: `${project.cardConfig.secondaryImageStyle?.widthPercent ?? 40}%`,
+                height: `${project.cardConfig.secondaryImageStyle?.heightPercent ?? 38}%`,
               }}
-              title="Replace / Adjust Cover Photo"
-              className="p-1 text-black/70 hover:text-black hover:bg-black/5"
             >
-              <Camera className="w-3.5 h-3.5" />
-            </button>
+              <img
+                src={project.cardConfig.secondaryImageSrc}
+                alt="Secondary overlay"
+                className="w-full h-full object-contain"
+              />
+            </div>
+          )}
 
-            <button
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                duplicateProject(project.id);
-              }}
-              title="Duplicate Project"
-              className="p-1 text-black/70 hover:text-black hover:bg-black/5"
+          {/* Hover Title: appears at top-left of the card on hover */}
+          <div className="absolute top-2 left-2 z-10 transition-opacity duration-200 opacity-0 group-hover:opacity-100 pointer-events-none">
+            <span
+              className={`text-[13px] sm:text-[14px] font-normal tracking-[-0.01em] ${
+                isLight ? 'text-white' : 'text-black'
+              }`}
+              style={{ fontFamily: 'var(--font-primary)' }}
             >
-              <Copy className="w-3.5 h-3.5" />
-            </button>
-
-            <button
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                if (confirm(`Delete project "${project.hoverTitle}"?`)) {
-                  deleteProject(project.id);
-                }
-              }}
-              title="Delete Project"
-              className="p-1 text-red-600 hover:text-red-700 hover:bg-red-50"
-            >
-              <Trash2 className="w-3.5 h-3.5" />
-            </button>
-
-            <button
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                onOpenProject(project.id);
-              }}
-              title="Open Case Study"
-              className="px-1.5 py-0.5 text-[11px] bg-black text-white hover:bg-black/80 font-medium"
-            >
-              Open
-            </button>
+              {project.hoverTitle}
+            </span>
           </div>
-        )}
-      </DropzoneBox>
+        </DropzoneBox>
+      </div>
     );
   };
 
   return (
-    <div className="w-full max-w-[1440px] mx-auto px-2 sm:px-2 md:px-2">
+    <div className="w-full px-2">
       {/* SECTION 1: PRODUCT DESIGN */}
       <section className="mb-24 sm:mb-32">
         {/* Generous whitespace matching reference photo (top: 8px to top: 241px = ~190px) */}
@@ -259,14 +194,14 @@ export const ProjectGrid: React.FC<ProjectGridProps> = ({ onOpenProject }) => {
             Right Col: Beolab 90 (500x232) + 8px gap + Beosound Tableau (500x232) = 472px total height!
         */}
         <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
-          {/* Left Column: Plate Pal */}
+          {/* Left Column: Plate Pal (above-the-fold priority) */}
           <div>
-            {renderCard(platepal, 'aspect-[500/472]', 'object-contain p-6 sm:p-10')}
+            {renderCard(platepal, 'aspect-[500/472]', 'object-contain p-6 sm:p-10', undefined, true)}
           </div>
 
-          {/* Right Column: Beolab 90 (single square frame matching left column) */}
+          {/* Right Column: Beolab 90 (above-the-fold priority) */}
           <div>
-            {renderCard(beolab90, 'aspect-[500/472]', 'object-cover')}
+            {renderCard(beolab90, 'aspect-[500/472]', 'object-cover', undefined, true)}
           </div>
         </div>
 

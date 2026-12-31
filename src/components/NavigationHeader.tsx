@@ -1,7 +1,6 @@
-import React from 'react';
+import React, { useState, useEffect } from 'react';
 import { useEditor } from '../context/EditorContext';
 import { EditableText } from './EditableText';
-import { Edit3, Check, Layers } from 'lucide-react';
 
 interface NavigationHeaderProps {
   currentTab: 'work' | 'about';
@@ -16,120 +15,108 @@ export const NavigationHeader: React.FC<NavigationHeaderProps> = ({
   onSelectTab,
   onGoHome,
 }) => {
-  const {
-    isAllowedToEdit,
-    isEditMode,
-    isPreviewMode,
-    portfolioState,
-    updateProfile,
-    toggleEditMode,
-    openProjectManager,
-  } = useEditor();
-
+  const { portfolioState } = useEditor();
   const { profile } = portfolioState;
 
+  // Track scroll position for header title transition (~60px threshold)
+  const [isScrolled, setIsScrolled] = useState<boolean>(false);
+
+  useEffect(() => {
+    const handleScroll = () => {
+      const scrolled = window.scrollY > 60;
+      setIsScrolled((prev) => (prev !== scrolled ? scrolled : prev));
+    };
+
+    // Check initial scroll position
+    handleScroll();
+
+    window.addEventListener('scroll', handleScroll, { passive: true });
+    return () => window.removeEventListener('scroll', handleScroll);
+  }, []);
+
   return (
-    <header className="sticky top-0 z-40 w-full bg-transparent transition-all pt-2 pb-2">
-      <div className="w-full max-w-[1440px] mx-auto px-2 sm:px-2 md:px-2 flex items-baseline justify-between bg-transparent">
-        {/* Left: Designer Name (Matches homepage size across all pages) */}
+    <header className="sticky top-0 z-40 w-full bg-transparent transition-all pt-2.5 pb-2">
+      <div className="w-full px-2 flex items-baseline justify-between bg-transparent">
+        {/* Left: Designer Name
+            - On all individual project pages: displays full name "marte frantzen håheim" matching exact current font size of "martefh" (text-[18px] sm:text-[20px] md:text-[22px]) on one line
+            - On homepage: displays full name at top size (text-[32px] sm:text-[38px] md:text-[40px])
+            - On scroll down: smoothly transitions from full name to "martefh" at exact same font size
+            - Anchored to exact same top-left position with subtle crossfade
+            - Fully transparent header background with no background, overlay, blur, or shadow
+        */}
         <div className="flex items-baseline">
           <h1
             onClick={onGoHome}
-            className="cursor-pointer text-black font-normal lowercase hover:opacity-80 transition-all text-[32px] sm:text-[38px] md:text-[40px] tracking-[-0.02em] leading-none"
+            className="cursor-pointer text-black font-normal lowercase hover:opacity-80 transition-opacity select-none leading-none"
             style={{ fontFamily: 'var(--font-primary)' }}
+            aria-label={profile.fullName}
           >
-            <EditableText
-              value={profile.lowercaseName || profile.fullName.toLowerCase()}
-              onChange={(val) =>
-                updateProfile({
-                  lowercaseName: val,
-                  fullName: val,
-                })
-              }
-              label="Designer Name"
-            />
+            <span className="relative inline-flex items-baseline">
+              {/* Full name: "marte frantzen håheim" */}
+              <span
+                className={`whitespace-nowrap transition-all duration-300 motion-reduce:transition-none origin-left leading-none font-normal text-black ${
+                  isProjectPage
+                    ? 'text-[18px] sm:text-[20px] md:text-[22px] tracking-[-0.01em]'
+                    : isScrolled
+                    ? 'text-[32px] sm:text-[38px] md:text-[40px] tracking-[-0.02em] scale-95'
+                    : 'text-[32px] sm:text-[38px] md:text-[40px] tracking-[-0.02em] scale-100'
+                } ${
+                  isScrolled
+                    ? 'opacity-0 pointer-events-none absolute left-0 top-0'
+                    : 'opacity-100 relative'
+                }`}
+              >
+                {profile.lowercaseName || profile.fullName.toLowerCase()}
+              </span>
+
+              {/* Condensed name: "martefh" on scroll */}
+              <span
+                className={`whitespace-nowrap transition-all duration-300 motion-reduce:transition-none origin-left text-[18px] sm:text-[20px] md:text-[22px] tracking-[-0.01em] leading-none font-normal text-black ${
+                  isScrolled
+                    ? 'opacity-100 relative'
+                    : 'opacity-0 pointer-events-none absolute left-0 top-0'
+                }`}
+              >
+                martefh
+              </span>
+            </span>
           </h1>
         </div>
 
-        {/* Right: work & about navigation matching reference screenshot */}
-        <div className="flex items-center gap-4 sm:gap-6">
-          <nav
-            className="flex items-center gap-3 sm:gap-4 text-[13px] sm:text-[14px] lowercase tracking-normal"
-            style={{ fontFamily: 'var(--font-primary)' }}
+        {/* Right: work & about navigation
+            - Shares the exact same right-alignment reference (max-w-[1440px] px-2) as the project image grid
+            - The rightmost edge of the letter "t" in "about" aligns perfectly with the right edge of the image grid
+            - Zero trailing elements or buttons pushing the navigation inward
+            - Preserves exact typography, font size, and spacing between work and about
+        */}
+        <nav
+          className="flex items-baseline gap-3 sm:gap-4 text-[13px] sm:text-[14px] lowercase tracking-normal m-0 p-0 leading-none"
+          style={{ fontFamily: 'var(--font-primary)' }}
+        >
+          <button
+            type="button"
+            onClick={() => onSelectTab('work')}
+            className={`transition-colors cursor-pointer p-0 m-0 border-0 bg-transparent leading-none inline-block ${
+              currentTab === 'work'
+                ? 'text-black font-normal'
+                : 'text-black/35 hover:text-black font-normal'
+            }`}
           >
-            <button
-              type="button"
-              onClick={() => onSelectTab('work')}
-              className={`transition-colors cursor-pointer ${
-                currentTab === 'work'
-                  ? 'text-black font-normal'
-                  : 'text-black/35 hover:text-black font-normal'
-              }`}
-            >
-              <EditableText
-                value={profile.navWorkLabel}
-                onChange={(val) => updateProfile({ navWorkLabel: val })}
-                label="Work Nav Label"
-              />
-            </button>
+            {profile.navWorkLabel || 'work'}
+          </button>
 
-            <button
-              type="button"
-              onClick={() => onSelectTab('about')}
-              className={`transition-colors cursor-pointer ${
-                currentTab === 'about'
-                  ? 'text-black font-normal'
-                  : 'text-black/35 hover:text-black font-normal'
-              }`}
-            >
-              <EditableText
-                value={profile.navAboutLabel}
-                onChange={(val) => updateProfile({ navAboutLabel: val })}
-                label="About Nav Label"
-              />
-            </button>
-          </nav>
-
-          {/* Minimal Edit Mode activation trigger - ONLY rendered in preview window for the owner */}
-          {isAllowedToEdit && (
-            <div className="flex items-center gap-1.5 pl-2">
-              {isEditMode && !isPreviewMode && (
-                <button
-                  type="button"
-                  onClick={openProjectManager}
-                  title="Manage & Reorder Projects"
-                  className="hidden sm:flex items-center gap-1 px-2 py-0.5 text-[11px] border border-black/20 text-black hover:border-black transition-colors"
-                >
-                  <Layers className="w-3 h-3" />
-                  <span>Projects</span>
-                </button>
-              )}
-
-              <button
-                type="button"
-                onClick={toggleEditMode}
-                title={isEditMode ? 'Exit Edit Mode' : 'Enter Visual Edit Mode'}
-                className={`flex items-center gap-1 px-2.5 py-1 text-[11px] font-normal transition-all ${
-                  isEditMode
-                    ? 'bg-black text-white hover:bg-black/85 shadow-sm'
-                    : 'bg-black/5 hover:bg-black/10 text-black/70 hover:text-black border border-black/10'
-                }`}
-              >
-                {isEditMode ? (
-                  <>
-                    <Check className="w-3 h-3" />
-                    <span>Editing</span>
-                  </>
-                ) : (
-                  <>
-                    <Edit3 className="w-3 h-3 text-black/60" />
-                    <span>Edit</span>
-                  </>
-                )}
-              </button>
-            </div>
-          )}
-        </div>
+          <button
+            type="button"
+            onClick={() => onSelectTab('about')}
+            className={`transition-colors cursor-pointer p-0 m-0 border-0 bg-transparent leading-none inline-block text-right ${
+              currentTab === 'about'
+                ? 'text-black font-normal'
+                : 'text-black/35 hover:text-black font-normal'
+            }`}
+          >
+            {profile.navAboutLabel || 'about'}
+          </button>
+        </nav>
       </div>
     </header>
   );

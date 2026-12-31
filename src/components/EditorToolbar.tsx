@@ -1,5 +1,7 @@
 import React, { useState } from 'react';
 import { useEditor } from '../context/EditorContext';
+import { useAuth } from '../context/AuthContext';
+import { useMediaLibrary } from '../context/MediaLibraryContext';
 import {
   Save,
   RotateCcw,
@@ -11,10 +13,14 @@ import {
   Layers,
   Check,
   Download,
-  Upload,
   RefreshCw,
   Trash2,
-  X,
+  Loader2,
+  AlertCircle,
+  LogOut,
+  Edit3,
+  Image as ImageIcon,
+  Lock,
 } from 'lucide-react';
 
 export const EditorToolbar: React.FC = () => {
@@ -23,6 +29,7 @@ export const EditorToolbar: React.FC = () => {
     isEditMode,
     isPreviewMode,
     saveStatus,
+    saveErrorMessage,
     canUndo,
     canRedo,
     undo,
@@ -38,10 +45,31 @@ export const EditorToolbar: React.FC = () => {
     portfolioState,
   } = useEditor();
 
+  const { currentUser, isVerifiedAdmin, openAuthModal, logOut } = useAuth();
+  const { openMediaLibrary } = useMediaLibrary();
+
   const [showResetConfirm, setShowResetConfirm] = useState<boolean>(false);
   const [showExportMenu, setShowExportMenu] = useState<boolean>(false);
 
-  if (!isAllowedToEdit || !isEditMode) return null;
+  if (!isAllowedToEdit) return null;
+
+  // When not in edit mode, show a discreet "Edit Text" button ONLY for you in this workspace
+  if (!isEditMode) {
+    return (
+      <div className="fixed bottom-6 right-6 z-50 animate-slideUp select-none">
+        <button
+          type="button"
+          onClick={toggleEditMode}
+          className="flex items-center gap-2 px-3.5 py-2 bg-black text-white text-xs font-normal shadow-2xl hover:bg-black/85 transition-all border border-white/20 cursor-pointer"
+          style={{ fontFamily: 'var(--font-primary)' }}
+          title="Only visible to you in this preview workspace. Click to edit any text on the website."
+        >
+          <Edit3 className="w-3.5 h-3.5 text-white/80" />
+          <span>Edit Text</span>
+        </button>
+      </div>
+    );
+  }
 
   // If in Preview Mode, show only a minimal floating "Exit Preview" pill
   if (isPreviewMode) {
@@ -82,23 +110,36 @@ export const EditorToolbar: React.FC = () => {
     >
       <div className="bg-black/95 backdrop-blur-md text-white border border-white/15 shadow-2xl px-3 py-2 sm:px-4 sm:py-2.5 flex items-center gap-2 sm:gap-3 text-xs">
         {/* Status indicator */}
-        <div className="flex items-center gap-2 pr-2 border-r border-white/20">
+        <div
+          className="flex items-center gap-2 pr-2 border-r border-white/20"
+          title={saveErrorMessage || 'Connected to Firebase Firestore & persistent storage'}
+        >
           <span
             className={`w-2 h-2 rounded-full ${
               saveStatus === 'saved'
                 ? 'bg-emerald-400'
                 : saveStatus === 'saving'
                 ? 'bg-blue-400 animate-ping'
+                : saveStatus === 'error'
+                ? 'bg-red-500 animate-pulse'
                 : 'bg-amber-400'
             }`}
           />
           <span className="hidden sm:inline text-[11px] text-white/70">
             {saveStatus === 'saved'
-              ? 'Saved to disk'
+              ? 'Saved'
               : saveStatus === 'saving'
-              ? 'Saving to disk...'
+              ? 'Saving...'
+              : saveStatus === 'error'
+              ? 'Save Error'
               : 'Unsaved'}
           </span>
+        </div>
+
+        {/* Text editing guidance */}
+        <div className="flex items-center gap-1.5 px-2 py-0.5 bg-blue-500/20 border border-blue-400/30 text-blue-200 text-[11px]">
+          <Edit3 className="w-3 h-3 text-blue-300 shrink-0" />
+          <span>Click text to edit</span>
         </div>
 
         {/* Undo / Redo */}
@@ -136,6 +177,17 @@ export const EditorToolbar: React.FC = () => {
           <span className="hidden md:inline">Add Project</span>
         </button>
 
+        {/* Media Library Modal */}
+        <button
+          type="button"
+          onClick={() => openMediaLibrary({ mode: 'browse', folder: 'all' })}
+          className="flex items-center gap-1.5 px-2.5 py-1 text-white/90 hover:text-white hover:bg-white/10 rounded transition-colors cursor-pointer"
+          title="Open permanent Media Library"
+        >
+          <ImageIcon className="w-3.5 h-3.5" />
+          <span className="hidden md:inline">Media</span>
+        </button>
+
         {/* Manage Projects Modal */}
         <button
           type="button"
@@ -152,7 +204,7 @@ export const EditorToolbar: React.FC = () => {
           type="button"
           onClick={togglePreviewMode}
           className="flex items-center gap-1.5 px-2.5 py-1 text-white/90 hover:text-white hover:bg-white/10 rounded transition-colors"
-          title="Preview website without editing outlines"
+          title="Preview website without editing controls"
         >
           <Eye className="w-3.5 h-3.5" />
           <span className="hidden md:inline">Preview</span>
@@ -160,15 +212,20 @@ export const EditorToolbar: React.FC = () => {
 
         <div className="h-4 w-px bg-white/20" />
 
-        {/* Save button */}
+        {/* Manual Save button */}
         <button
           type="button"
+          disabled={saveStatus === 'saving'}
           onClick={() => saveChanges()}
-          className="flex items-center gap-1 px-3 py-1 bg-white text-black font-medium hover:bg-white/90 transition-colors"
-          title="Save changes to browser storage"
+          className="flex items-center gap-1.5 px-3 py-1 bg-white text-black font-medium hover:bg-white/90 disabled:opacity-50 transition-colors cursor-pointer"
+          title="Save changes to Firebase Cloud Firestore and server disk"
         >
-          <Save className="w-3 h-3" />
-          <span>Save</span>
+          {saveStatus === 'saving' ? (
+            <Loader2 className="w-3 h-3 animate-spin text-black" />
+          ) : (
+            <Save className="w-3 h-3" />
+          )}
+          <span>{saveStatus === 'saving' ? 'Saving...' : 'Save'}</span>
         </button>
 
         {/* Cancel / Discard */}
@@ -231,7 +288,7 @@ export const EditorToolbar: React.FC = () => {
           )}
         </div>
 
-        {/* Done Editing */}
+        {/* Done / Exit Editing */}
         <button
           type="button"
           onClick={toggleEditMode}
@@ -241,40 +298,69 @@ export const EditorToolbar: React.FC = () => {
           <Check className="w-3 h-3" />
           <span>Done</span>
         </button>
+
+        {/* Sign in / Sign out */}
+        {currentUser ? (
+          <button
+            type="button"
+            onClick={() => logOut()}
+            title={`Sign out (${currentUser.email || 'Admin'})`}
+            className="p-1.5 text-white/60 hover:text-white transition-colors cursor-pointer"
+          >
+            <LogOut className="w-3.5 h-3.5" />
+          </button>
+        ) : !isVerifiedAdmin ? (
+          <button
+            type="button"
+            onClick={openAuthModal}
+            title="Sign in as administrator to upload images and save to cloud"
+            className="p-1.5 text-amber-300 hover:text-white transition-colors cursor-pointer"
+          >
+            <Lock className="w-3.5 h-3.5" />
+          </button>
+        ) : null}
       </div>
+
+      {/* Error notification if save failed */}
+      {saveStatus === 'error' && saveErrorMessage && (
+        <div className="mt-2 bg-red-600 text-white text-[11px] px-3 py-1.5 flex items-center gap-2 shadow-lg animate-fadeIn">
+          <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+          <span>{saveErrorMessage}</span>
+        </div>
+      )}
 
       {/* Reset Confirmation Dialog */}
       {showResetConfirm && (
         <div
           role="dialog"
           aria-modal="true"
-          aria-labelledby="reset-modal-title"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4"
         >
-          <div className="bg-white text-black max-w-sm w-full p-6 border border-black/10 shadow-2xl">
-            <h3 id="reset-modal-title" className="text-base font-semibold mb-2">Reset to Original Defaults?</h3>
-            <p className="text-xs text-black/70 mb-5 leading-relaxed">
-              This will restore all original projects, text, and photos from the
-              initial portfolio template. Any custom uploads and edits will be
-              cleared.
+          <div className="bg-[#1A1A1A] border border-white/20 p-5 max-w-sm w-full text-white space-y-4 shadow-2xl">
+            <h3 className="text-sm font-semibold text-red-400">
+              Reset Entire Portfolio?
+            </h3>
+            <p className="text-xs text-white/70 leading-relaxed">
+              This will reset all project details, text, and photos back to the
+              initial portfolio template across Firestore and disk storage.
             </p>
-            <div className="flex justify-end gap-2 text-xs">
+            <div className="flex justify-end gap-2 pt-2">
               <button
                 type="button"
                 onClick={() => setShowResetConfirm(false)}
-                className="px-3 py-1.5 border border-black/20 hover:border-black"
+                className="px-3 py-1.5 text-xs text-white/70 hover:text-white border border-white/20 rounded"
               >
                 Cancel
               </button>
               <button
                 type="button"
                 onClick={async () => {
-                  await resetToDefaults();
                   setShowResetConfirm(false);
+                  await resetToDefaults();
                 }}
-                className="px-4 py-1.5 bg-red-600 hover:bg-red-700 text-white font-medium"
+                className="px-3 py-1.5 text-xs bg-red-600 hover:bg-red-500 text-white font-medium rounded"
               >
-                Yes, Reset Everything
+                Yes, Reset All
               </button>
             </div>
           </div>

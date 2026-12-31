@@ -1,8 +1,10 @@
-import React, { useState, useRef } from 'react';
+import React from 'react';
 import { PortfolioImage } from './PortfolioImage';
-import { Upload, Plus, Loader2 } from 'lucide-react';
 import { useEditor } from '../context/EditorContext';
-import { uploadImageFile } from '../utils/imageUpload';
+import { useMediaLibrary } from '../context/MediaLibraryContext';
+import { Sliders } from 'lucide-react';
+import type { ImageDisplaySettings, MediaVariant } from '../types/media';
+import { parseCssAspectRatio } from '../utils/mediaUrl';
 
 interface DropzoneBoxProps {
   imageSrc?: string;
@@ -16,187 +18,167 @@ interface DropzoneBoxProps {
   objectFit?: 'cover' | 'contain';
   isLightText?: boolean;
   padding?: string;
-  onImageDrop: (url: string) => void;
+  mediaId?: string;
+  variants?: MediaVariant[];
+  displaySettings?: ImageDisplaySettings;
+  sizes?: string;
+  /** True for hero/above-the-fold images so they load eagerly with high fetchPriority. */
+  priority?: boolean;
+  onImageDrop?: (url: string) => void;
   onClickEdit?: () => void;
   className?: string;
   imgStyle?: React.CSSProperties;
   children?: React.ReactNode;
 }
 
+/**
+ * Clean Image Frame Component
+ * Preserves existing layout exactly when displaySettings are unset.
+ * Applies responsive AVIF/WebP srcset, non-destructive crop/focal point, custom/original aspect ratio,
+ * alignment, width/height, spacing, and optional caption when configured in ImageEditModal.
+ */
 export const DropzoneBox: React.FC<DropzoneBoxProps> = ({
   imageSrc,
   alt = '',
-  label = 'photo',
   aspectClass = 'aspect-video',
   backgroundColor = '#F5F5F5',
   zoom = 1,
   positionX = 50,
   positionY = 50,
   objectFit = 'contain',
-  isLightText = false,
   padding,
-  onImageDrop,
+  mediaId,
+  variants,
+  displaySettings,
+  sizes,
+  priority = false,
   onClickEdit,
   className = '',
   imgStyle,
   children,
 }) => {
-  const { isAllowedToEdit, isEditMode, isPreviewMode } = useEditor();
-  const canEdit = isAllowedToEdit && isEditMode && !isPreviewMode;
+  const { isAllowedToEdit } = useEditor();
+  const { findAssetById, findAssetByUrl } = useMediaLibrary();
 
-  const [isDraggingOver, setIsDraggingOver] = useState<boolean>(false);
-  const [isUploading, setIsUploading] = useState<boolean>(false);
-  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  // Resolve responsive variants directly from placement metadata or Media Library lookup
+  const linkedAsset = findAssetById(mediaId || displaySettings?.mediaId) || findAssetByUrl(imageSrc);
+  const resolvedVariants = variants || displaySettings?.variants || linkedAsset?.variants;
+  const resolvedNaturalWidth = displaySettings?.naturalWidth || linkedAsset?.width;
+  const resolvedNaturalHeight = displaySettings?.naturalHeight || linkedAsset?.height;
 
-  const handleFile = async (file: File) => {
-    if (!file) return;
-    if (!file.type.match(/^image\//i)) {
-      alert('Please upload an image file (JPG, PNG, WebP, SVG, GIF).');
-      return;
-    }
+  const effectiveFit = displaySettings?.objectFit || objectFit;
+  const effectiveZoom = displaySettings?.zoom ?? zoom;
+  const effectivePosX = displaySettings?.positionX ?? positionX;
+  const effectivePosY = displaySettings?.positionY ?? positionY;
 
-    setIsUploading(true);
-    try {
-      // Save permanently to server disk via /api/upload
-      const savedUrl = await uploadImageFile(file);
-      onImageDrop(savedUrl);
-    } catch (err) {
-      console.error('Failed to process image:', err);
-    } finally {
-      setIsUploading(false);
-    }
+  // Aspect ratio override (default preserves existing Tailwind aspectClass verbatim)
+  const aspectMode = displaySettings?.aspectMode || 'default';
+  let aspectOverrideCss: string | undefined;
+  if (aspectMode === 'original' && resolvedNaturalWidth && resolvedNaturalHeight) {
+    aspectOverrideCss = `${resolvedNaturalWidth} / ${resolvedNaturalHeight}`;
+  } else if (aspectMode === 'custom' && displaySettings?.customAspect) {
+    aspectOverrideCss = parseCssAspectRatio(displaySettings.customAspect);
+  }
+
+  const effectivePadding =
+    typeof displaySettings?.paddingPx === 'number' && displaySettings.paddingPx > 0
+      ? `${displaySettings.paddingPx}px`
+      : padding;
+
+  const widthPercent =
+    typeof displaySettings?.widthPercent === 'number' &&
+    displaySettings.widthPercent > 0 &&
+    displaySettings.widthPercent < 100
+      ? displaySettings.widthPercent
+      : undefined;
+
+  const align = displaySettings?.align;
+  const alignMarginStyle: React.CSSProperties =
+    widthPercent !== undefined
+      ? {
+          width: `${widthPercent}%`,
+          marginLeft: align === 'center' || align === 'right' ? 'auto' : undefined,
+          marginRight: align === 'center' || align === 'left' ? 'auto' : undefined,
+        }
+      : {};
+
+  const outerWrapperStyle: React.CSSProperties = {
+    marginTop:
+      typeof displaySettings?.marginTop === 'number' && displaySettings.marginTop !== 0
+        ? `${displaySettings.marginTop}px`
+        : undefined,
+    marginBottom:
+      typeof displaySettings?.marginBottom === 'number' && displaySettings.marginBottom !== 0
+        ? `${displaySettings.marginBottom}px`
+        : undefined,
+    ...alignMarginStyle,
   };
 
-  const handleDragOver = (e: React.DragEvent) => {
-    if (!canEdit) return;
-    e.preventDefault();
-    e.stopPropagation();
-    setIsDraggingOver(true);
-  };
+  const hasOuterAdjustments =
+    outerWrapperStyle.marginTop !== undefined ||
+    outerWrapperStyle.marginBottom !== undefined ||
+    outerWrapperStyle.width !== undefined;
 
-  const handleDragLeave = (e: React.DragEvent) => {
-    if (!canEdit) return;
-    e.preventDefault();
-    e.stopPropagation();
-    setIsDraggingOver(false);
-  };
-
-  const handleDrop = (e: React.DragEvent) => {
-    if (!canEdit) return;
-    e.preventDefault();
-    e.stopPropagation();
-    setIsDraggingOver(false);
-
-    if (e.dataTransfer.files && e.dataTransfer.files[0]) {
-      handleFile(e.dataTransfer.files[0]);
-    }
-  };
-
-  const handleClick = (e: React.MouseEvent) => {
-    if (!canEdit) return;
-    // If empty and in edit mode, clicking triggers file selection
-    if (!imageSrc) {
-      e.stopPropagation();
-      fileInputRef.current?.click();
-    }
-  };
-
-  const textColorClass = isLightText ? 'text-white' : 'text-black';
-  const mutedTextClass = isLightText ? 'text-white/40' : 'text-black/40';
-  const borderColorClass = isLightText ? 'border-white/30' : 'border-black/20';
-
-  return (
+  const frameContent = (
     <div
-      onDragOver={canEdit ? handleDragOver : undefined}
-      onDragLeave={canEdit ? handleDragLeave : undefined}
-      onDrop={canEdit ? handleDrop : undefined}
-      onClick={canEdit ? handleClick : undefined}
-      className={`group relative w-full ${aspectClass} overflow-hidden transition-all duration-300 ${
-        canEdit && !imageSrc ? 'cursor-pointer hover:opacity-95' : ''
-      } ${className}`}
+      className={`group relative w-full ${aspectOverrideCss ? '' : aspectClass} overflow-hidden transition-all duration-300 ${className}`}
       style={{
         backgroundColor,
+        aspectRatio: aspectOverrideCss,
+        maxHeight:
+          typeof displaySettings?.maxHeightPx === 'number' && displaySettings.maxHeightPx > 0
+            ? `${displaySettings.maxHeightPx}px`
+            : undefined,
       }}
     >
-      {/* Hidden file input for direct file browsing (only when editing is active) */}
-      {canEdit && (
-        <input
-          ref={fileInputRef}
-          type="file"
-          accept="image/jpeg,image/png,image/webp,image/svg+xml,image/gif"
-          className="hidden"
-          onChange={(e) => {
-            if (e.target.files && e.target.files[0]) {
-              handleFile(e.target.files[0]);
-            }
-          }}
-        />
-      )}
-
-      {/* Case 1: Image exists -> render image */}
       {imageSrc ? (
         <div
           className="absolute inset-0 flex items-center justify-center transition-transform duration-500 ease-out group-hover:scale-[1.01]"
-          style={{ padding: padding || undefined }}
+          style={{ padding: effectivePadding || undefined }}
         >
           <PortfolioImage
             src={imageSrc}
             alt={alt}
-            zoom={zoom}
-            positionX={positionX}
-            positionY={positionY}
+            variants={resolvedVariants}
+            naturalWidth={resolvedNaturalWidth}
+            sizes={sizes}
+            priority={priority}
+            zoom={effectiveZoom}
+            positionX={effectivePosX}
+            positionY={effectivePosY}
             style={imgStyle}
             className={`w-full h-full ${
-              objectFit === 'cover' ? 'object-cover' : 'object-contain'
+              effectiveFit === 'cover' ? 'object-cover' : 'object-contain'
             }`}
           />
         </div>
-      ) : canEdit ? (
-        /* Case 2: Empty Box in EDIT MODE -> Minimal Scandinavian placeholder */
-        <div className="absolute inset-0 flex flex-col items-center justify-center p-4 select-none pointer-events-none">
-          <div
-            className={`flex flex-col items-center gap-1.5 transition-transform duration-200 ${
-              isDraggingOver ? 'scale-110' : 'group-hover:scale-105'
-            }`}
-          >
-            <div
-              className={`w-8 h-8 rounded-full border border-dashed ${borderColorClass} flex items-center justify-center ${mutedTextClass}`}
-            >
-              <Plus className="w-4 h-4" />
-            </div>
-            <span
-              className={`text-[11px] sm:text-[12px] font-normal tracking-tight text-center ${mutedTextClass}`}
-              style={{ fontFamily: 'var(--font-primary)' }}
-            >
-              {isDraggingOver
-                ? 'drop photo here'
-                : 'drag & drop photo or click to upload'}
-            </span>
-          </div>
-        </div>
       ) : (
-        /* Case 3: Empty Box for VISITORS / PUBLIC SITE -> Clean neutral empty frame with no editor UI */
         <div className="absolute inset-0 select-none pointer-events-none" />
       )}
 
-      {/* Uploading progress indicator */}
-      {isUploading && (
-        <div className="absolute inset-0 z-40 flex flex-col items-center justify-center bg-black/60 backdrop-blur-xs p-4 text-white pointer-events-none animate-fadeIn">
-          <Loader2 className="w-6 h-6 mb-2 animate-spin text-white" />
-          <span className="text-xs font-medium tracking-tight">Saving to disk...</span>
-        </div>
+      {/* Designer edit button — strictly hidden on public site */}
+      {isAllowedToEdit && onClickEdit && (
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            onClickEdit();
+          }}
+          title="Replace image, choose from Media Library, or adjust crop & layout"
+          className="absolute top-2.5 right-2.5 z-30 opacity-0 group-hover:opacity-100 transition-opacity bg-black/85 hover:bg-black text-white text-[11px] px-2.5 py-1 shadow-lg flex items-center gap-1.5 cursor-pointer border border-white/20 select-none"
+        >
+          <Sliders className="w-3 h-3 text-white/90" />
+          <span>{imageSrc ? 'Edit Image' : 'Add Image'}</span>
+        </button>
       )}
 
-      {/* Active Drag Overlay (shown whenever a file is dragged over the box during edit mode) */}
-      {canEdit && isDraggingOver && !isUploading && (
-        <div className="absolute inset-0 z-30 flex flex-col items-center justify-center bg-black/50 backdrop-blur-xs p-4 border-2 border-dashed border-white text-white pointer-events-none animate-fadeIn">
-          <Upload className="w-6 h-6 mb-1 animate-bounce" />
-          <span className="text-xs font-medium">Release to upload photo</span>
-        </div>
-      )}
-
-      {/* Any child overlays (hover titles, edit action buttons, etc.) */}
       {children}
     </div>
   );
+
+  if (!hasOuterAdjustments) {
+    return frameContent;
+  }
+
+  return <div style={outerWrapperStyle}>{frameContent}</div>;
 };

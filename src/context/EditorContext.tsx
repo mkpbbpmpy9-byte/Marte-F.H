@@ -23,24 +23,30 @@ import {
   toggleSessionEditorPermission,
 } from '../utils/env';
 
-export type SaveStatus = 'saved' | 'saving' | 'unsaved';
+import { useAuth } from './AuthContext';
+import type { MediaVariant, ImageDisplaySettings } from '../types/media';
 
-export interface ImageEditorTarget {
+export type SaveStatus = 'saved' | 'saving' | 'unsaved' | 'error';
+
+export interface ImageEditorTarget extends ImageDisplaySettings {
   id: string;
   label: string;
+  projectId?: string;
   src: string;
   alt: string;
   zoom?: number;
   positionX?: number;
   positionY?: number;
   objectFit?: 'cover' | 'contain';
-  onSave: (updated: {
+  onSave: (updated: ImageDisplaySettings & {
     src: string;
     alt: string;
     zoom: number;
     positionX: number;
     positionY: number;
     objectFit?: 'cover' | 'contain';
+    mediaId?: string;
+    variants?: MediaVariant[];
   }) => void;
   onRemove?: () => void;
 }
@@ -50,6 +56,7 @@ interface EditorContextType {
   isEditMode: boolean;
   isPreviewMode: boolean;
   saveStatus: SaveStatus;
+  saveErrorMessage: string | null;
   portfolioState: PortfolioState;
   canUndo: boolean;
   canRedo: boolean;
@@ -180,14 +187,16 @@ const EditorContext = createContext<EditorContextType | null>(null);
 export const EditorProvider: React.FC<{ children: React.ReactNode }> = ({
   children,
 }) => {
-  const [isAllowedToEdit, setIsAllowedToEdit] = useState<boolean>(() =>
+  const { isAdmin } = useAuth();
+  const [sessionUnlocked, setSessionUnlocked] = useState<boolean>(() =>
     isInPreviewEnvironment()
   );
-  const [isEditMode, setIsEditMode] = useState<boolean>(() =>
-    isInPreviewEnvironment()
-  );
+
+  const isAllowedToEdit = isAdmin || sessionUnlocked;
+  const [isEditMode, setIsEditMode] = useState<boolean>(false);
   const [isPreviewMode, setIsPreviewMode] = useState<boolean>(false);
   const [saveStatus, setSaveStatus] = useState<SaveStatus>('saved');
+  const [saveErrorMessage, setSaveErrorMessage] = useState<string | null>(null);
 
   // Keyboard shortcut listener: Ctrl+Alt+E (or Cmd+Alt+E) toggles editor access
   useEffect(() => {
@@ -195,7 +204,7 @@ export const EditorProvider: React.FC<{ children: React.ReactNode }> = ({
       if ((e.ctrlKey || e.metaKey) && e.altKey && e.key.toLowerCase() === 'e') {
         e.preventDefault();
         const nextAllowed = toggleSessionEditorPermission();
-        setIsAllowedToEdit(nextAllowed);
+        setSessionUnlocked(nextAllowed);
         if (nextAllowed) {
           setIsEditMode(true);
         } else {
@@ -232,7 +241,7 @@ export const EditorProvider: React.FC<{ children: React.ReactNode }> = ({
   // Auto-save timer ref
   const autoSaveTimeoutRef = useRef<NodeJS.Timeout | null>(null);
 
-  // Load from persistent disk storage / cache on startup
+  // Load from persistent cloud database / disk storage on startup
   useEffect(() => {
     let isMounted = true;
     loadPortfolioFromStorage<PortfolioState>().then((stored) => {
@@ -241,6 +250,7 @@ export const EditorProvider: React.FC<{ children: React.ReactNode }> = ({
         setPortfolioState(stored);
         savedBaselineRef.current = stored;
         setSaveStatus('saved');
+        setSaveErrorMessage(null);
       } else if (isMounted) {
         const cleaned = stripDemoImages({
           profile: initialDesignerProfile,
@@ -248,7 +258,11 @@ export const EditorProvider: React.FC<{ children: React.ReactNode }> = ({
         });
         setPortfolioState(cleaned);
         savedBaselineRef.current = cleaned;
-        savePortfolioToStorage(cleaned);
+        savePortfolioToStorage(cleaned).then((res) => {
+          if (isMounted && res.success) {
+            setSaveStatus('saved');
+          }
+        });
       }
     });
     return () => {
@@ -270,16 +284,21 @@ export const EditorProvider: React.FC<{ children: React.ReactNode }> = ({
         setFuture([]); // clear redo on new change
         setSaveStatus('unsaved');
 
-        // Trigger debounced auto-save
+        // Trigger debounced auto-save to Firebase Firestore & disk
         if (autoSaveTimeoutRef.current) {
           clearTimeout(autoSaveTimeoutRef.current);
         }
-        autoSaveTimeoutRef.current = setTimeout(() => {
+        autoSaveTimeoutRef.current = setTimeout(async () => {
           setSaveStatus('saving');
-          savePortfolioToStorage(next).then(() => {
+          const res = await savePortfolioToStorage(next);
+          if (res.success) {
             savedBaselineRef.current = next;
             setSaveStatus('saved');
-          });
+            setSaveErrorMessage(null);
+          } else {
+            setSaveStatus('error');
+            setSaveErrorMessage(res.error || 'Failed to auto-save to cloud storage');
+          }
         }, 1200);
 
         return next;
@@ -293,9 +312,15 @@ export const EditorProvider: React.FC<{ children: React.ReactNode }> = ({
       clearTimeout(autoSaveTimeoutRef.current);
     }
     setSaveStatus('saving');
-    await savePortfolioToStorage(portfolioState);
-    savedBaselineRef.current = portfolioState;
-    setSaveStatus('saved');
+    const res = await savePortfolioToStorage(portfolioState);
+    if (res.success) {
+      savedBaselineRef.current = portfolioState;
+      setSaveStatus('saved');
+      setSaveErrorMessage(null);
+    } else {
+      setSaveStatus('error');
+      setSaveErrorMessage(res.error || 'Failed to save to cloud storage');
+    }
   }, [portfolioState]);
 
   const discardChanges = useCallback(() => {
@@ -587,6 +612,7 @@ export const EditorProvider: React.FC<{ children: React.ReactNode }> = ({
         isEditMode: isAllowedToEdit ? isEditMode : false,
         isPreviewMode,
         saveStatus,
+        saveErrorMessage,
         portfolioState,
         canUndo: history.length > 0,
         canRedo: future.length > 0,

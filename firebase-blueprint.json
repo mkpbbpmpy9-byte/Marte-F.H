@@ -1,0 +1,164 @@
+{
+  "entities": {
+    "PortfolioContent": {
+      "title": "PortfolioContent",
+      "description": "Entire portfolio data including profile, projects, layout, and persistent image references",
+      "type": "object",
+      "properties": {
+        "profile": {
+          "type": "object",
+          "description": "Designer profile data"
+        },
+        "projects": {
+          "type": "array",
+          "description": "List of design projects"
+        },
+        "updatedAt": {
+          "type": "string",
+          "description": "ISO timestamp of last update"
+        },
+        "updatedBy": {
+          "type": "string",
+          "description": "UID of editor"
+        }
+      },
+      "required": ["profile", "projects"]
+    },
+    "AdminUser": {
+      "title": "AdminUser",
+      "description": "Authorized administrator user profile",
+      "type": "object",
+      "properties": {
+        "email": {
+          "type": "string",
+          "maxLength": 254
+        },
+        "role": {
+          "type": "string",
+          "enum": ["admin"]
+        }
+      },
+      "required": ["email", "role"]
+    },
+    "MediaAsset": {
+      "title": "MediaAsset",
+      "description": "Permanent Firebase Storage image asset with untouched full-resolution original URL and responsive AVIF/WebP variants (no Base64 or blob URLs)",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "filename": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "originalFilename": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "folder": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "mimeType": {
+          "type": "string",
+          "enum": ["image/jpeg", "image/png", "image/webp", "image/avif", "image/gif"]
+        },
+        "bytes": {
+          "type": "number"
+        },
+        "width": {
+          "type": "number"
+        },
+        "height": {
+          "type": "number"
+        },
+        "aspectRatio": {
+          "type": "number"
+        },
+        "storageProvider": {
+          "type": "string",
+          "enum": ["firebase-storage"]
+        },
+        "originalUrl": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 2048,
+          "pattern": "^https://.*"
+        },
+        "storagePath": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512
+        },
+        "variants": {
+          "type": "array",
+          "description": "Responsive AVIF/WebP derivatives generated without upscaling"
+        },
+        "alt": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "caption": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "uploadedByUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 40
+        },
+        "updatedAt": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 40
+        }
+      },
+      "required": [
+        "id",
+        "filename",
+        "originalFilename",
+        "folder",
+        "mimeType",
+        "bytes",
+        "width",
+        "height",
+        "aspectRatio",
+        "storageProvider",
+        "originalUrl",
+        "storagePath",
+        "variants",
+        "alt",
+        "caption",
+        "uploadedByUid",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/portfolio/{docId}": {
+      "schema": "PortfolioContent",
+      "description": "Published portfolio content document (publicly readable, verified admin writable)"
+    },
+    "/mediaLibrary/{mediaId}": {
+      "schema": "MediaAsset",
+      "description": "Permanent media library metadata referencing Firebase Storage objects (publicly readable, verified admin create/update/delete)"
+    },
+    "/admins/{uid}": {
+      "schema": "AdminUser",
+      "description": "Authorized admin users list (owner/admin readable, console managed)"
+    }
+  }
+}

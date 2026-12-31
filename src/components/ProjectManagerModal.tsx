@@ -154,10 +154,10 @@ export const ProjectManagerModal: React.FC<ProjectManagerModalProps> = ({
                       if (e.dataTransfer.files && e.dataTransfer.files[0]) {
                         const file = e.dataTransfer.files[0];
                         try {
-                          const diskUrl = await uploadImageFile(file);
+                          const cloudUrl = await uploadImageFile(file, project.id);
                           updateProject(project.id, (prev) => ({
                             ...prev,
-                            cardConfig: { ...prev.cardConfig, imageSrc: diskUrl },
+                            cardConfig: { ...prev.cardConfig, imageSrc: cloudUrl },
                           }));
                         } catch (err) {
                           console.error(err);
@@ -167,9 +167,13 @@ export const ProjectManagerModal: React.FC<ProjectManagerModalProps> = ({
                     onClick={() =>
                       openImageEditor({
                         id: `cover-mgr-${project.id}`,
+                        projectId: project.id,
                         label: `${project.hoverTitle} Cover`,
                         src: project.cardConfig.imageSrc,
                         alt: project.cardConfig.imageAlt,
+                        mediaId: project.cardConfig.mediaId,
+                        variants: project.cardConfig.variants,
+                        ...project.cardConfig.imageStyle,
                         zoom: project.cardConfig.imageStyle?.zoom,
                         positionX: project.cardConfig.imageStyle?.positionX,
                         positionY: project.cardConfig.imageStyle?.positionY,
@@ -181,12 +185,25 @@ export const ProjectManagerModal: React.FC<ProjectManagerModalProps> = ({
                               ...prev.cardConfig,
                               imageSrc: updated.src,
                               imageAlt: updated.alt,
+                              mediaId: updated.mediaId,
+                              variants: updated.variants,
                               imageStyle: {
                                 ...prev.cardConfig.imageStyle,
                                 zoom: updated.zoom,
                                 positionX: updated.positionX,
                                 positionY: updated.positionY,
                                 objectFit: updated.objectFit,
+                                aspectMode: updated.aspectMode,
+                                customAspect: updated.customAspect,
+                                naturalWidth: updated.naturalWidth,
+                                naturalHeight: updated.naturalHeight,
+                                widthPercent: updated.widthPercent,
+                                maxHeightPx: updated.maxHeightPx,
+                                align: updated.align,
+                                marginTop: updated.marginTop,
+                                marginBottom: updated.marginBottom,
+                                paddingPx: updated.paddingPx,
+                                caption: updated.caption,
                               },
                             },
                           }));

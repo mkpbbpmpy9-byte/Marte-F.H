@@ -1,19 +1,34 @@
 import React, { useState, useEffect } from 'react';
+import { AuthProvider, useAuth } from './context/AuthContext';
 import { EditorProvider, useEditor } from './context/EditorContext';
+import { MediaLibraryProvider } from './context/MediaLibraryContext';
 import { NavigationHeader } from './components/NavigationHeader';
 import { ProjectGrid } from './components/ProjectGrid';
 import { ProjectDetailPage } from './components/ProjectDetailPage';
 import { AboutPage } from './components/AboutPage';
-import { Footer } from './components/Footer';
 import { EditorToolbar } from './components/EditorToolbar';
 import { ImageEditModal } from './components/ImageEditModal';
+import { MediaLibraryModal } from './components/MediaLibraryModal';
 import { ProjectManagerModal } from './components/ProjectManagerModal';
+import { AdminLoginModal } from './components/AdminLoginModal';
 
 const PortfolioAppContent: React.FC = () => {
-  const { isAllowedToEdit, isEditMode, canUndo, canRedo, undo, redo, saveChanges } = useEditor();
+  const { isAllowedToEdit, canUndo, canRedo, undo, redo, saveChanges } = useEditor();
+  const { openAuthModal } = useAuth();
 
   const [currentTab, setCurrentTab] = useState<'work' | 'about'>('work');
   const [activeProjectId, setActiveProjectId] = useState<string | null>(null);
+
+  // Check URL on boot for admin access request (e.g. /admin, ?admin, #admin)
+  useEffect(() => {
+    if (
+      window.location.pathname === '/admin' ||
+      window.location.search.includes('admin') ||
+      window.location.hash === '#admin'
+    ) {
+      openAuthModal();
+    }
+  }, [openAuthModal]);
 
   // Global keyboard shortcuts for editing productivity (only active if allowed to edit)
   useEffect(() => {
@@ -87,25 +102,30 @@ const PortfolioAppContent: React.FC = () => {
         )}
       </main>
 
-      {/* Footer */}
-      <Footer />
-
-      {/* Visual Editor Toolbar & Dialog Modals - only rendered in preview environment */}
+      {/* Visual Editor Toolbar & Dialog Modals - strictly protected for authenticated designer / admin */}
       {isAllowedToEdit && (
         <>
           <EditorToolbar />
           <ImageEditModal />
+          <MediaLibraryModal />
           <ProjectManagerModal onOpenProject={handleOpenProject} />
         </>
       )}
+
+      {/* Admin Authentication Dialog */}
+      <AdminLoginModal />
     </div>
   );
 };
 
 export default function App() {
   return (
-    <EditorProvider>
-      <PortfolioAppContent />
-    </EditorProvider>
+    <AuthProvider>
+      <EditorProvider>
+        <MediaLibraryProvider>
+          <PortfolioAppContent />
+        </MediaLibraryProvider>
+      </EditorProvider>
+    </AuthProvider>
   );
 }

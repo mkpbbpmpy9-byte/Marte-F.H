@@ -1,139 +1,239 @@
 /**
- * Image upload and optimization utility.
- * Saves uploaded images permanently to the server disk via /api/upload.
- * Compresses oversized raw camera/phone photos for optimal web performance.
+ * Local project-file image management utility (/public/images/<project>/).
+ *
+ * - Zero external image storage providers (no Firebase Storage, Cloudinary, or Supabase)
+ * - NO Base64, NO blob URLs, NO localStorage fallbacks
+ * - Untouched full-resolution original files are stored directly inside /public/images/<project>/
+ * - High-quality responsive WebP copies are generated automatically via sharp where beneficial
  */
+import { auth } from '../firebase';
+import type { MediaAsset, MediaStorageStatus, MediaUpdateResult } from '../types/media';
+import {
+  ALLOWED_IMAGE_MIME_TYPES,
+  MAX_IMAGE_FILE_SIZE_BYTES,
+  sanitizeFolderId,
+  isValidPersistentImageUrl,
+} from './mediaUrl';
 
-export async function fileToDataUrl(file: File): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(reader.result as string);
-    reader.onerror = reject;
-    reader.readAsDataURL(file);
-  });
-}
+let cachedStatus: MediaStorageStatus | null = null;
 
-/**
- * Resize high-res image (e.g. 48MP raw phone photo) to max dimension (e.g. 2400px)
- * for crisp high-density display while keeping upload fast and file sizes reasonable.
- */
-export async function optimizeImageIfNeeded(file: File): Promise<string> {
-  const originalDataUrl = await fileToDataUrl(file);
-
-  // SVGs should not be altered
-  if (file.type === 'image/svg+xml') {
-    return originalDataUrl;
-  }
-
-  return new Promise((resolve) => {
-    const img = new Image();
-    img.onload = () => {
-      const MAX_DIM = 2400;
-      let width = img.width;
-      let height = img.height;
-
-      if (width <= MAX_DIM && height <= MAX_DIM && file.size < 2 * 1024 * 1024) {
-        // Already lightweight, use original
-        resolve(originalDataUrl);
-        return;
-      }
-
-      if (width > height && width > MAX_DIM) {
-        height = Math.round((height * MAX_DIM) / width);
-        width = MAX_DIM;
-      } else if (height > MAX_DIM) {
-        width = Math.round((width * MAX_DIM) / height);
-        height = MAX_DIM;
-      }
-
-      const canvas = document.createElement('canvas');
-      canvas.width = width;
-      canvas.height = height;
-      const ctx = canvas.getContext('2d');
-      if (!ctx) {
-        resolve(originalDataUrl);
-        return;
-      }
-
-      ctx.imageSmoothingEnabled = true;
-      ctx.imageSmoothingQuality = 'high';
-      ctx.drawImage(img, 0, 0, width, height);
-
-      // Export as high quality JPEG or PNG depending on transparency
-      const format = file.type === 'image/png' ? 'image/png' : 'image/jpeg';
-      const optimized = canvas.toDataURL(format, 0.92);
-      resolve(optimized);
-    };
-    img.onerror = () => {
-      resolve(originalDataUrl);
-    };
-    img.src = originalDataUrl;
-  });
-}
-
-/**
- * Uploads an image file to the backend server disk storage.
- * Returns the permanent static URL (e.g. /uploads/image-17290123.jpg).
- */
-export async function uploadImageFile(file: File): Promise<string> {
-  const dataUrl = await optimizeImageIfNeeded(file);
-
+export async function fetchMediaStorageStatus(force = false): Promise<MediaStorageStatus> {
+  if (cachedStatus && !force) return cachedStatus;
   try {
-    const response = await fetch('/api/upload', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        dataUrl,
-        filename: file.name,
-      }),
-    });
-
-    if (response.ok) {
-      const result = await response.json();
-      if (result.url) {
-        return result.url;
-      }
+    const res = await fetch('/api/media/status');
+    if (res.ok) {
+      const json = (await res.json()) as MediaStorageStatus;
+      cachedStatus = json;
+      return json;
     }
-    console.warn('[Upload] Server upload returned non-200, fallback to dataUrl');
-  } catch (err) {
-    console.warn('[Upload] Failed to upload image to server disk, fallback to dataUrl:', err);
+  } catch {
+    // Fallback metadata reflects local /public/images/ storage
   }
+  return {
+    provider: 'local-files',
+    baseDir: '/public/images',
+    writable: false,
+    isProduction: false,
+    sharpEnabled: true,
+    maxFileSizeBytes: MAX_IMAGE_FILE_SIZE_BYTES,
+    allowedMimeTypes: [...ALLOWED_IMAGE_MIME_TYPES],
+  };
+}
 
-  // Fallback to in-memory data URL if network/server is unavailable
-  return dataUrl;
+export async function fetchLocalMediaAssets(): Promise<MediaAsset[]> {
+  const res = await fetch('/api/media/list');
+  if (!res.ok) {
+    const body = await res.json().catch(() => ({}));
+    throw new Error(body?.error || 'Could not scan /public/images directory.');
+  }
+  const json = (await res.json()) as { assets?: MediaAsset[] };
+  return Array.isArray(json.assets) ? json.assets : [];
+}
+
+function inferMimeType(file: File): string {
+  if (file.type && file.type.startsWith('image/')) {
+    return file.type === 'image/jpg' ? 'image/jpeg' : file.type.toLowerCase();
+  }
+  const lower = (file.name || '').toLowerCase();
+  if (lower.endsWith('.jpg') || lower.endsWith('.jpeg')) return 'image/jpeg';
+  if (lower.endsWith('.png')) return 'image/png';
+  if (lower.endsWith('.webp')) return 'image/webp';
+  if (lower.endsWith('.avif')) return 'image/avif';
+  if (lower.endsWith('.gif')) return 'image/gif';
+  if (lower.endsWith('.svg')) return 'image/svg+xml';
+  return file.type || '';
+}
+
+function validateFileBeforeUpload(file: File): string {
+  if (!file) {
+    throw new Error('No file provided.');
+  }
+  const mime = inferMimeType(file);
+  if (!(ALLOWED_IMAGE_MIME_TYPES as readonly string[]).includes(mime)) {
+    throw new Error(
+      `Unsupported format "${mime || file.name}". Upload JPG, PNG, WebP, AVIF, GIF, or SVG files.`
+    );
+  }
+  if (file.size <= 0) {
+    throw new Error('The selected file is empty.');
+  }
+  if (file.size > MAX_IMAGE_FILE_SIZE_BYTES) {
+    throw new Error('Image exceeds the 50 MB file size limit.');
+  }
+  return mime;
+}
+
+async function getAdminBearerToken(): Promise<string> {
+  const user = auth.currentUser;
+  if (!user || user.isAnonymous) {
+    throw new Error('Administrator sign-in is required to modify images.');
+  }
+  return user.getIdToken();
+}
+
+export interface UploadMediaOptions {
+  folder?: string;
+  alt?: string;
+  caption?: string;
+  onProgress?: (percent: number, stage: 'processing' | 'uploading') => void;
 }
 
 /**
- * Uploads a base64 dataUrl string to the backend disk.
+ * Uploads an image directly into /public/images/<folder>/ using XMLHttpRequest
+ * so the upload queue gets real transfer progress percentages.
  */
-export async function uploadDataUrl(dataUrl: string, filename = 'image.jpg'): Promise<string> {
-  if (!dataUrl || !dataUrl.startsWith('data:')) {
-    return dataUrl;
-  }
+export async function uploadMediaAsset(
+  file: File,
+  options: UploadMediaOptions = {}
+): Promise<MediaAsset> {
+  validateFileBeforeUpload(file);
+  const idToken = await getAdminBearerToken();
+  const folder = sanitizeFolderId(options.folder);
 
-  try {
-    const response = await fetch('/api/upload', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        dataUrl,
-        filename,
-      }),
-    });
+  const formData = new FormData();
+  formData.append('folder', folder);
+  if (options.alt) formData.append('alt', options.alt);
+  if (options.caption) formData.append('caption', options.caption);
+  formData.append('file', file);
 
-    if (response.ok) {
-      const result = await response.json();
-      if (result.url) {
-        return result.url;
+  options.onProgress?.(5, 'uploading');
+
+  const asset = await new Promise<MediaAsset>((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open('POST', '/api/media/upload', true);
+    xhr.setRequestHeader('Authorization', `Bearer ${idToken}`);
+
+    xhr.upload.onprogress = (event) => {
+      if (event.lengthComputable && event.total > 0) {
+        const pct = Math.min(85, Math.max(8, Math.round((event.loaded / event.total) * 85)));
+        options.onProgress?.(pct, pct >= 85 ? 'processing' : 'uploading');
       }
-    }
-  } catch (err) {
-    console.warn('[Upload] Failed to convert dataUrl to disk URL:', err);
+    };
+
+    xhr.onload = () => {
+      let body: { asset?: MediaAsset; error?: string } = {};
+      try {
+        body = JSON.parse(xhr.responseText || '{}');
+      } catch {
+        // handled below
+      }
+      if (xhr.status >= 200 && xhr.status < 300 && body.asset) {
+        resolve(body.asset);
+      } else {
+        reject(new Error(body.error || `Upload failed (HTTP ${xhr.status}).`));
+      }
+    };
+
+    xhr.onerror = () => reject(new Error('Network error while saving image to /public/images/.'));
+    xhr.onabort = () => reject(new Error('Upload was cancelled.'));
+
+    xhr.send(formData);
+  });
+
+  if (!isValidPersistentImageUrl(asset.originalUrl)) {
+    throw new Error('Server did not return a valid project-local /images/ path.');
   }
 
-  return dataUrl;
+  options.onProgress?.(100, 'uploading');
+  return asset;
+}
+
+/**
+ * Renames, moves, or updates alt/caption metadata for an existing local image file.
+ */
+export async function updateLocalMediaAsset(params: {
+  storagePath: string;
+  filename?: string;
+  folder?: string;
+  alt?: string;
+  caption?: string;
+}): Promise<MediaUpdateResult> {
+  const idToken = await getAdminBearerToken();
+  const res = await fetch('/api/media/update', {
+    method: 'PATCH',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${idToken}`,
+    },
+    body: JSON.stringify(params),
+  });
+  const body = (await res.json().catch(() => ({}))) as Partial<MediaUpdateResult> & { error?: string };
+  if (!res.ok || !body.asset) {
+    throw new Error(body.error || 'Failed to update image file.');
+  }
+  return body as MediaUpdateResult;
+}
+
+/**
+ * Generates high-quality responsive WebP versions for an existing local raster file
+ * without altering the original file.
+ */
+export async function optimizeLocalMediaAsset(
+  storagePath: string
+): Promise<{ asset: MediaAsset; generatedCount: number }> {
+  const idToken = await getAdminBearerToken();
+  const res = await fetch('/api/media/optimize', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${idToken}`,
+    },
+    body: JSON.stringify({ storagePath }),
+  });
+  const body = (await res.json().catch(() => ({}))) as {
+    asset?: MediaAsset;
+    generatedCount?: number;
+    error?: string;
+  };
+  if (!res.ok || !body.asset) {
+    throw new Error(body.error || 'Failed to generate WebP versions.');
+  }
+  return { asset: body.asset, generatedCount: body.generatedCount ?? 0 };
+}
+
+/**
+ * Deletes an asset's original file and generated WebP versions from /public/images/.
+ */
+export async function deleteLocalMediaAsset(asset: MediaAsset): Promise<void> {
+  const idToken = await getAdminBearerToken();
+  const res = await fetch('/api/media/delete', {
+    method: 'DELETE',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${idToken}`,
+    },
+    body: JSON.stringify({ storagePath: asset.storagePath }),
+  });
+  if (!res.ok) {
+    const body = await res.json().catch(() => ({}));
+    throw new Error(body?.error || 'Failed to delete image file from /public/images/.');
+  }
+}
+
+/**
+ * Convenience wrapper returning the project-local /images/<folder>/<filename> path.
+ */
+export async function uploadImageFile(file: File, folder = 'general'): Promise<string> {
+  const asset = await uploadMediaAsset(file, { folder });
+  return asset.originalUrl;
 }

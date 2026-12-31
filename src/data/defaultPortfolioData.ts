@@ -1,3 +1,5 @@
+import type { MediaVariant, ImageDisplaySettings } from '../types/media';
+
 export interface ProjectStatCard {
   value: string;
   caption: string;
@@ -5,7 +7,7 @@ export interface ProjectStatCard {
   image?: string;
 }
 
-export interface ProjectGalleryItem {
+export interface ProjectGalleryItem extends ImageDisplaySettings {
   id: string;
   src: string;
   alt: string;
@@ -18,12 +20,16 @@ export interface ProjectGalleryItem {
   zoom?: number;
   positionX?: number;
   positionY?: number;
+  aspect?: string;
 }
 
 export interface ProjectChapter {
   id: string;
-  numberTitle: string; // e.g. "1.Document", "2.Analyze", "3.Act"
-  layout: 'two-col' | 'three-col' | 'split-feature';
+  numberTitle: string; // e.g. "01 — Concept", "02 — Material & Construction", "03 — Process"
+  description?: string;
+  wideBanner?: ProjectGalleryItem;
+  secondaryDescription?: string;
+  layout: 'two-col' | 'three-col' | 'split-feature' | 'process-grid';
   items: ProjectGalleryItem[];
   bottomNoteLeft?: string;
   bottomNoteRight?: string;
@@ -38,7 +44,7 @@ export interface ProjectCalloutFeature {
   secondaryImage?: string;
 }
 
-export interface ProjectProcessImage {
+export interface ProjectProcessImage extends ImageDisplaySettings {
   id: string;
   src: string;
   caption?: string;
@@ -61,7 +67,9 @@ export interface ProjectData {
     backgroundColor: string;
     imageSrc: string;
     imageAlt: string;
-    imageStyle?: {
+    mediaId?: string;
+    variants?: MediaVariant[];
+    imageStyle?: ImageDisplaySettings & {
       widthPercent?: number;
       heightPercent?: number;
       leftPercent?: number;
@@ -89,7 +97,7 @@ export interface ProjectData {
     brandLogoText?: string;
     contextLines: string[];
   };
-  heroImage: {
+  heroImage: ImageDisplaySettings & {
     src: string;
     alt: string;
     backgroundColor?: string;
@@ -98,7 +106,7 @@ export interface ProjectData {
     positionX?: number;
     positionY?: number;
   };
-  backgroundSection: {
+  backgroundSection: ImageDisplaySettings & {
     heading: string;
     paragraphs: string[];
     sideImage: string;
@@ -122,6 +130,19 @@ export interface ProjectData {
     bottomGridImages: ProjectProcessImage[];
   };
   flexibleBlocks?: ContentBlock[];
+  gridFrames?: Record<
+    string,
+    ImageDisplaySettings & {
+      src: string;
+      alt?: string;
+      zoom?: number;
+      positionX?: number;
+      positionY?: number;
+      objectFit?: 'cover' | 'contain';
+      backgroundColor?: string;
+    }
+  >;
+  gridTexts?: Record<string, string>;
 }
 
 export type ContentBlockType =
@@ -135,12 +156,12 @@ export interface ContentBlock {
   type: ContentBlockType;
   heading?: string;
   paragraphs?: string[];
-  image1?: {
+  image1?: ImageDisplaySettings & {
     src: string;
     alt: string;
     caption?: string;
   };
-  image2?: {
+  image2?: ImageDisplaySettings & {
     src: string;
     alt: string;
     caption?: string;
@@ -161,6 +182,9 @@ export interface DesignerProfile {
   aboutDateLocation: string;
   portraitImage: string;
   portraitAlt: string;
+  portraitMediaId?: string;
+  portraitVariants?: MediaVariant[];
+  portraitDisplay?: ImageDisplaySettings;
   portraitZoom?: number;
   portraitPositionX?: number;
   portraitPositionY?: number;
@@ -220,7 +244,7 @@ export const initialProjects: ProjectData[] = [
     cardConfig: {
       aspect: 'tall',
       backgroundColor: '#FDCB18',
-      imageSrc: '',
+      imageSrc: '/images/blae.png',
       imageAlt: 'Plate Pal wearable nutrition sensor base',
       imageStyle: {
         leftPercent: 15.4,
@@ -432,68 +456,213 @@ export const initialProjects: ProjectData[] = [
     id: 'beolab90',
     slug: 'remarkable-reimagined',
     category: 'product',
-    hoverTitle: 'The Remarkable, Reimagined',
+    hoverTitle: 'Æ stool',
     hoverTitleColor: 'dark',
-    pageTitleLines: ['The Remarkable,', 'Reimagined'],
+    pageTitleLines: ['Æ stool'],
     cardConfig: {
       aspect: 'landscape',
       backgroundColor: '#E5E2DC',
-      imageSrc: '',
-      imageAlt: 'Sculptural wooden acoustic fins and brushed aluminum frame',
+      imageSrc: '/images/æ6.png',
+      imageAlt: 'Æ stool',
     },
     headerMeta: {
-      brandLogoText: 'ATELIER EDITIONS',
-      contextLines: ['Acoustic Architecture', 'Anniversary Collection', 'Industrial Design'],
+      brandLogoText: '',
+      contextLines: ['Individual Project', 'Oslo School of Architecture and Design'],
     },
     heroImage: {
-      src: '',
-      alt: 'Precision CNC-milled walnut acoustic fins and brushed gold bezel',
+      src: '/images/Æ3.png',
+      alt: 'Æ stool',
       backgroundColor: '#E5E2DC',
     },
     backgroundSection: {
-      heading: 'Background',
+      heading: 'A playful take on an everyday object.',
       paragraphs: [
-        'Exploring bespoke materiality and acoustic precision for flagship residential sound systems. By combining CNC-milled hardwood lamellas with warm anodized aluminum and acoustic textiles, the architecture transforms functional sound dispersion into a sculptural centerpiece.',
-        'Every radius and louver angle was refined to eliminate acoustic diffraction while celebrating craft.',
+        'The Æ-stool is a two-step stool inspired by the distinctive character of the Norwegian letter Æ. Designed to be both functional and playful, it is made to take an active place in the room rather than be tucked away when not in use.',
       ],
       sideImage: '',
-      sideImageAlt: 'Sculptural speaker prototype with walnut louvers',
+      sideImageAlt: 'Æ stool details',
     },
-    statsRow: [
-      {
-        value: '18',
-        caption: 'individually calibrated acoustic drivers housed within a unified sculptural chassis.',
-      },
-      {
-        value: '0.2mm',
-        caption: 'machining tolerance across book-matched walnut lamella assemblies.',
-      },
-      {
-        value: 'Form Follows Acoustics',
-        isQuestion: true,
-        caption:
-          'Each wooden fin acts as an acoustic wave guide while visually softening the presence of the cabinet in living spaces.',
-      },
-    ],
     chapters: [
       {
-        id: 'ch-mat',
-        numberTitle: '1.Materiality',
+        id: 'ch-concept',
+        numberTitle: '01 — Concept',
+        description:
+          'The project began with an exploration of the Norwegian alphabet and the potential of its unique letterforms. The playful character of the letter Æ became the starting point for translating a graphic shape into a functional piece of furniture.',
         layout: 'two-col',
         items: [
           {
-            id: 'it-mat-1',
+            id: 'concept-sketch-1',
             src: '',
-            alt: 'Close-up of wooden lamellas and brushed aluminum',
+            alt: 'Skisseprosess 1',
+            label: 'Skisseprosess',
+            caption: 'Bilderamme for skisseprosess',
             orientation: 'landscape',
-            caption: 'Warm walnut fins paired with bead-blasted champagne anodized aluminum.',
+            aspect: 'aspect-[4/3]',
           },
           {
-            id: 'it-mat-2',
+            id: 'concept-sketch-2',
             src: '',
-            alt: 'Acoustic textile and wood louver transition',
+            alt: 'Skisseprosess 2',
+            label: 'Skisseprosess',
+            caption: 'Bilderamme for skisseprosess',
             orientation: 'landscape',
-            caption: 'Seamless transition between woven acoustic fabric and structural timber.',
+            aspect: 'aspect-[4/3]',
+          },
+        ],
+      },
+      {
+        id: 'ch-material',
+        numberTitle: '02 — Material & Construction',
+        description:
+          'Made from ash wood, selected for its strength, durability and light weight. The stool is designed to be disassembled and flat-packed for easier storage and transportation.',
+        layout: 'two-col',
+        items: [
+          {
+            id: 'mat-ash-1',
+            src: '',
+            alt: 'Ash wood selection',
+            label: 'Ash Wood',
+            caption: 'Lightweight solid ash timber selected for strength, durability and light weight.',
+            orientation: 'landscape',
+            aspect: 'aspect-[4/3]',
+          },
+          {
+            id: 'mat-ash-2',
+            src: '',
+            alt: 'Flatpack joinery',
+            label: 'Disassembly & Flatpack',
+            caption: 'Designed to be disassembled and flat-packed for easier storage and transportation.',
+            orientation: 'landscape',
+            aspect: 'aspect-[4/3]',
+          },
+        ],
+      },
+      {
+        id: 'ch-process',
+        numberTitle: '03 — Process',
+        description:
+          'The design was developed through physical mockups and repeated iterations, exploring proportions, construction methods and details.',
+        wideBanner: {
+          id: 'wide-mockup',
+          src: '',
+          alt: 'Ett stort langt bilde av mockups',
+          label: 'Mockups',
+          caption: 'Fysiske mockups og iterasjoner som utforsker proporsjoner, konstruksjonsmetoder og detaljer.',
+          orientation: 'landscape',
+          aspect: 'aspect-[1005/440]',
+        },
+        secondaryDescription:
+          'Custom jigs and fixtures were designed and built to ensure precise cuts, consistent angles and accurate assembly.',
+        layout: 'process-grid',
+        items: [
+          {
+            id: 'proc-1',
+            src: '/images/AEstool_process1.png',
+            alt: 'AEstool process 1',
+            orientation: 'portrait',
+            caption: 'Initial form studies, timber selection, and scale mockups exploring the ergonomics and structural balance of the stool.',
+          },
+          {
+            id: 'proc-2',
+            src: '/images/AEstool_process2.png',
+            alt: 'AEstool process 2',
+            orientation: 'portrait',
+          },
+          {
+            id: 'proc-3',
+            src: '/images/AEstool_process3.png',
+            alt: 'AEstool process 3',
+            orientation: 'portrait',
+          },
+          {
+            id: 'proc-4',
+            src: '/images/AEstool_process4.png',
+            alt: 'AEstool process 4',
+            orientation: 'portrait',
+          },
+          {
+            id: 'proc-5',
+            src: '/images/AEstool_process5.png',
+            alt: 'AEstool process 5',
+            orientation: 'portrait',
+          },
+          {
+            id: 'proc-6',
+            src: '/images/AEstool_process6.png',
+            alt: 'AEstool process 6',
+            orientation: 'portrait',
+          },
+          {
+            id: 'proc-7',
+            src: '/images/AEstool_process7.png',
+            alt: 'AEstool process 7',
+            orientation: 'portrait',
+          },
+          {
+            id: 'proc-8',
+            src: '/images/AEstool_process8.png',
+            alt: 'AEstool process 8',
+            orientation: 'portrait',
+          },
+          {
+            id: 'proc-9',
+            src: '/images/AEstool_process9.png',
+            alt: 'AEstool process 9',
+            orientation: 'portrait',
+          },
+          {
+            id: 'proc-10',
+            src: '/images/AEstool_process10.png',
+            alt: 'AEstool process 10',
+            orientation: 'portrait',
+          },
+          {
+            id: 'proc-11',
+            src: '/images/AEstool_process11.png',
+            alt: 'AEstool process 11',
+            orientation: 'portrait',
+          },
+          {
+            id: 'proc-12',
+            src: '/images/AEstool_process12.png',
+            alt: 'AEstool process 12',
+            orientation: 'portrait',
+          },
+          {
+            id: 'proc-13',
+            src: '/images/AEstool_process13.png',
+            alt: 'AEstool process 13',
+            orientation: 'portrait',
+          },
+          {
+            id: 'proc-14',
+            src: '/images/AEstool_process14.png',
+            alt: 'AEstool process 14',
+            orientation: 'portrait',
+          },
+          {
+            id: 'proc-15',
+            src: '/images/AEstool_process15.png',
+            alt: 'AEstool process 15',
+            orientation: 'portrait',
+          },
+          {
+            id: 'proc-16',
+            src: '/images/AEstool_process16.png',
+            alt: 'AEstool process 16',
+            orientation: 'portrait',
+          },
+          {
+            id: 'proc-17',
+            src: '/images/AEstool_process17.png',
+            alt: 'AEstool process 17',
+            orientation: 'portrait',
+          },
+          {
+            id: 'proc-18',
+            src: '/images/AEstool_process18.png',
+            alt: 'AEstool process 18',
+            orientation: 'portrait',
           },
         ],
       },

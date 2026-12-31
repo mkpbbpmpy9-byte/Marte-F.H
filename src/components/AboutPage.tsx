@@ -16,7 +16,7 @@ export const AboutPage: React.FC = () => {
   const { profile } = portfolioState;
 
   return (
-    <main className="w-full max-w-[1440px] mx-auto px-2 sm:px-2 md:px-2 pt-[70px] sm:pt-[90px] md:pt-[110px] pb-24 sm:pb-32 animate-fadeIn">
+    <main className="w-full px-2 pt-[70px] sm:pt-[90px] md:pt-[110px] pb-24 sm:pb-32 animate-fadeIn">
       {/* Asymmetric Editorial Grid inspired by reference portfolio */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 sm:gap-14 lg:gap-16 items-start">
         {/* Left Column (Main Statement, Date/Location, Structured Metadata) */}
@@ -139,13 +139,59 @@ export const AboutPage: React.FC = () => {
               label="Designer Studio Portrait"
               aspectClass="aspect-[3/4]"
               backgroundColor="#F2F2F2"
+              mediaId={profile.portraitMediaId}
+              variants={profile.portraitVariants}
+              displaySettings={profile.portraitDisplay}
+              priority={true}
+              sizes="(max-width: 1024px) 100vw, 420px"
               zoom={profile.portraitZoom}
               positionX={profile.portraitPositionX}
               positionY={profile.portraitPositionY}
-              objectFit="cover"
+              objectFit={profile.portraitDisplay?.objectFit || 'cover'}
               className="shadow-2xs"
-              onImageDrop={(dataUrl) => {
-                updateProfile({ portraitImage: dataUrl });
+              onClickEdit={() => {
+                openImageEditor({
+                  id: 'portrait-image',
+                  projectId: 'general',
+                  label: 'Designer Studio Portrait',
+                  src: profile.portraitImage,
+                  alt: profile.portraitAlt,
+                  mediaId: profile.portraitMediaId,
+                  variants: profile.portraitVariants,
+                  ...profile.portraitDisplay,
+                  zoom: profile.portraitZoom,
+                  positionX: profile.portraitPositionX,
+                  positionY: profile.portraitPositionY,
+                  objectFit: profile.portraitDisplay?.objectFit || 'cover',
+                  onSave: (updated) => {
+                    updateProfile({
+                      portraitImage: updated.src,
+                      portraitAlt: updated.alt,
+                      portraitMediaId: updated.mediaId,
+                      portraitVariants: updated.variants,
+                      portraitZoom: updated.zoom,
+                      portraitPositionX: updated.positionX,
+                      portraitPositionY: updated.positionY,
+                      portraitDisplay: {
+                        aspectMode: updated.aspectMode,
+                        customAspect: updated.customAspect,
+                        naturalWidth: updated.naturalWidth,
+                        naturalHeight: updated.naturalHeight,
+                        objectFit: updated.objectFit,
+                        widthPercent: updated.widthPercent,
+                        maxHeightPx: updated.maxHeightPx,
+                        align: updated.align,
+                        marginTop: updated.marginTop,
+                        marginBottom: updated.marginBottom,
+                        paddingPx: updated.paddingPx,
+                        caption: updated.caption,
+                      },
+                    });
+                  },
+                });
+              }}
+              onImageDrop={(url) => {
+                updateProfile({ portraitImage: url });
               }}
             >
               {isEditMode && !isPreviewMode && (
@@ -155,24 +201,45 @@ export const AboutPage: React.FC = () => {
                     e.stopPropagation();
                     openImageEditor({
                       id: 'portrait-image',
+                      projectId: 'general',
                       label: 'Designer Studio Portrait',
                       src: profile.portraitImage,
                       alt: profile.portraitAlt,
+                      mediaId: profile.portraitMediaId,
+                      variants: profile.portraitVariants,
+                      ...profile.portraitDisplay,
                       zoom: profile.portraitZoom,
                       positionX: profile.portraitPositionX,
                       positionY: profile.portraitPositionY,
+                      objectFit: profile.portraitDisplay?.objectFit || 'cover',
                       onSave: (updated) => {
                         updateProfile({
                           portraitImage: updated.src,
                           portraitAlt: updated.alt,
+                          portraitMediaId: updated.mediaId,
+                          portraitVariants: updated.variants,
                           portraitZoom: updated.zoom,
                           portraitPositionX: updated.positionX,
                           portraitPositionY: updated.positionY,
+                          portraitDisplay: {
+                            aspectMode: updated.aspectMode,
+                            customAspect: updated.customAspect,
+                            naturalWidth: updated.naturalWidth,
+                            naturalHeight: updated.naturalHeight,
+                            objectFit: updated.objectFit,
+                            widthPercent: updated.widthPercent,
+                            maxHeightPx: updated.maxHeightPx,
+                            align: updated.align,
+                            marginTop: updated.marginTop,
+                            marginBottom: updated.marginBottom,
+                            paddingPx: updated.paddingPx,
+                            caption: updated.caption,
+                          },
                         });
                       },
                     });
                   }}
-                  className="absolute top-3 right-3 flex items-center gap-1.5 px-2.5 py-1.5 bg-white/95 backdrop-blur-sm border border-black/10 text-xs font-medium text-black shadow-sm z-10 hover:bg-white"
+                  className="absolute top-3 right-3 flex items-center gap-1.5 px-2.5 py-1.5 bg-white/95 backdrop-blur-sm border border-black/10 text-xs font-medium text-black shadow-sm z-10 hover:bg-white cursor-pointer"
                 >
                   <Camera className="w-3.5 h-3.5" />
                   <span>Adjust</span>
@@ -182,9 +249,6 @@ export const AboutPage: React.FC = () => {
 
             {/* Subtle caption beneath portrait */}
             <div className="mt-2 text-right">
-              <span className="text-[10px] text-black/30 font-mono tracking-wider lowercase">
-                {profile.lowercaseName || profile.fullName.toLowerCase()}
-              </span>
             </div>
           </div>
         </div>
